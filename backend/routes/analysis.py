@@ -32,7 +32,7 @@ class AnalyzeResponse(BaseModel):
     missing_skills: list[str]
     insights: dict
     llm_used: str
-    questions: dict
+    questions: list
 
 
 # -----------------------------

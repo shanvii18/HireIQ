@@ -60,4 +60,20 @@ class LLMRouter:
                 "career_advice": "Please try again later."
             }
         }
-        
+
+    def generate_custom(self, prompt: str):
+        if self.provider == "openai":
+            try:
+                result = self.openai.generate_custom(prompt)
+                return {"provider": "openai", "data": result}
+            except Exception as e:
+                print("❌ OpenAI ERROR:", str(e))
+
+        if self.provider == "groq":
+            try:
+                result = self.groq.generate_custom(prompt)
+                return {"provider": "groq", "data": result}
+            except Exception as e:
+                print("❌ Groq ERROR:", str(e))
+
+        return {"provider": "none", "data": {"questions": []}}

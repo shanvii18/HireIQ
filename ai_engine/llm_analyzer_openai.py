@@ -139,14 +139,22 @@ OUTPUT FORMAT:
                 "error": str(e)
             }
     def generate_custom(self, prompt):
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "Return ONLY valid JSON."},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.5,
+            )
 
-      response = self.client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=[
-            {"role": "system", "content": "Return ONLY valid JSON."},
-            {"role": "user", "content": prompt}
-        ],
-        temperature=0.5
-    )
+            content = response.choices[0].message.content.strip()
+            cleaned = re.sub(r"```json|```", "", content).strip()
+            return json.loads(cleaned)
 
-      return json.loads(response.choices[0].message.content)
+        except json.JSONDecodeError:
+            return {"questions": []}
+
+        except Exception as e:
+            raise Exception(f"OpenAI Error: {str(e)}")

@@ -80,7 +80,7 @@ OUTPUT (STRICT JSON ONLY):
 
         try:
             response = self.client.chat.completions.create(
-                model="llama-3.1-8b-instant",
+                model="llama3-70b-8192",
                 messages=[
                     {
                         "role": "system",
@@ -107,17 +107,22 @@ OUTPUT (STRICT JSON ONLY):
             raise Exception(f"Groq Error: {str(e)}")
     
     def generate_custom(self, prompt):
-        response = self.client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=[
-            {"role": "system", "content": "Return ONLY valid JSON."},
-            {"role": "user", "content": prompt}
-        ],
-        temperature=0.5
-    )
+        try:
+            response = self.client.chat.completions.create(
+                model="llama3-70b-8192",
+                messages=[
+                    {"role": "system", "content": "Return ONLY valid JSON."},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.5,
+            )
 
-        content = response.choices[0].message.content.strip()
+            content = response.choices[0].message.content.strip()
+            cleaned = re.sub(r"```json|```", "", content).strip()
+            return json.loads(cleaned)
 
-        cleaned = re.sub(r"```json|```", "", content).strip()
+        except json.JSONDecodeError:
+            return {"questions": []}
 
-        return json.loads(cleaned)
+        except Exception as e:
+            raise Exception(f"Groq Error: {str(e)}")

@@ -53,6 +53,7 @@ OUTPUT FORMAT (STRICT JSON):
 }}
 """
 
-        result = self.llm.generate(resume_text, jd_text, {"type": "questions", "prompt": prompt})
+        # ✅ FIXED LINE
+        result = self.llm.generate_custom(prompt)
 
         return result
