@@ -75,3 +75,25 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **What:** GitHub Actions runs lint, types, tests (coverage must stay ≥ 85%), frontend build, and builds both Docker images and smoke-tests the API `/health`.
 - **Why:** every pull request is checked the same way; because LLMs are faked in tests, CI needs no API keys and cannot leak them.
 - **Trade-off:** real LLM behaviour is not tested in CI; Phase 3's eval script covers model quality separately.
+
+## Phase 3 — Skill extraction and evaluation
+
+### 15. Curated skill taxonomy instead of an ML extractor (for now)
+- **What:** ~130 canonical skills with aliases, matched as whole terms on cleaned text; JD lines with "must/required/strong" give weight 2, "nice to have/preferred" weight 1.
+- **Why:** transparent, fast, deterministic and easy to test; fixes the old bug where every JD was scored against the same 6 ML skills.
+- **Trade-off:** misses skills not in the list and needs maintenance; ambiguous words ("go", "rest", "node") are excluded, so a JD that only says "Go" is missed. Embeddings (Phase 4) help with unseen wording.
+
+### 16. One scoring module for API and evaluation
+- **What:** `ai_engine/matching.compute_scores` is called by both the API service and `eval/run_eval.py`.
+- **Why:** guarantees the published numbers describe exactly the code users get.
+- **Trade-off:** none significant; eval-only baselines live in the eval script.
+
+### 17. Labels committed before evaluation code
+- **What:** the dataset was committed in its own commit before any scorer ran on it; the shortlist threshold (50) and k values were fixed in advance.
+- **Why:** prevents (even unconscious) tuning of labels or thresholds to make results look good; the git history proves it.
+- **Trade-off:** known mistakes in the system (e.g. "GitHub Actions" also counts as git) stay visible in the results instead of being patched to pass.
+
+### 18. Hand-written metrics with hand-computed tests
+- **What:** precision/recall/F1, P@k, nDCG@k and MRR implemented from their formulas in `eval/metrics.py`.
+- **Why:** each formula can be explained in an interview; tests compare against values computed on paper.
+- **Trade-off:** slightly more code than importing scikit-learn's `ndcg_score`, but no hidden conventions.

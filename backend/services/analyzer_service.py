@@ -1,4 +1,4 @@
-"""Orchestrates one analysis: preprocess -> score -> LLM insights + questions."""
+"""Orchestrates one analysis: score (skills + TF-IDF) -> LLM insights + questions."""
 
 from __future__ import annotations
 
@@ -8,21 +8,10 @@ from functools import lru_cache
 from typing import Any
 
 from ai_engine.llm_router import LLMRouter
-from ai_engine.preprocessing import preprocess
-from ai_engine.scorer import get_cosine_similarity, get_final_score, weighted_match
+from ai_engine.matching import compute_scores
 from backend.schemas import AnalyzeResponse, InterviewQuestion, QuestionType
 
 logger = logging.getLogger(__name__)
-
-# Temporary fixed skill list. Phase 3 replaces this with skills extracted from the JD.
-REQUIRED_SKILLS: dict[str, int] = {
-    "python": 3,
-    "sql": 2,
-    "machine learning": 4,
-    "aws": 2,
-    "deep learning": 4,
-    "nlp": 3,
-}
 
 
 @lru_cache(maxsize=1)
@@ -91,21 +80,21 @@ def normalize_questions(data: dict[str, Any]) -> list[InterviewQuestion]:
 
 def get_full_analysis(resume_text: str, jd_text: str) -> AnalyzeResponse:
     """Run the full analysis for one resume and job description."""
-    resume = preprocess(resume_text)
-    jd = preprocess(jd_text)
-
-    cosine = get_cosine_similarity(resume, jd)
-    matched, missing, match_percent = weighted_match(resume, REQUIRED_SKILLS)
-    final_score = get_final_score(match_percent, cosine, has_jd=True)
+    result = compute_scores(resume_text, jd_text)
+    missing = result.missing_skills
     scores = {
-        "ats_score": final_score,
-        "cosine_score": cosine,
-        "skill_match_percent": match_percent,
-        "matched_skills": matched,
+        "ats_score": result.ats_score,
+        "cosine_score": result.cosine_score,
+        "skill_match_percent": result.skill_match_percent,
+        "matched_skills": result.matched_skills,
         "missing_skills": missing,
     }
     logger.info(
-        "Scoring done: ats=%.2f cosine=%.2f skills=%.2f", final_score, cosine, match_percent
+        "Scoring done: ats=%.2f cosine=%.2f skills=%.2f required=%d",
+        result.ats_score,
+        result.cosine_score,
+        result.skill_match_percent,
+        len(result.required_skills),
     )
 
     # The two LLM calls are independent, so run them in parallel to halve wait time.
@@ -119,10 +108,10 @@ def get_full_analysis(resume_text: str, jd_text: str) -> AnalyzeResponse:
     logger.info("LLM done: insights=%s questions=%s", insights.provider, questions.provider)
     data = insights.data
     return AnalyzeResponse(
-        ats_score=final_score,
-        cosine_score=cosine,
-        skill_match_percent=match_percent,
-        matched_skills=matched,
+        ats_score=result.ats_score,
+        cosine_score=result.cosine_score,
+        skill_match_percent=result.skill_match_percent,
+        matched_skills=result.matched_skills,
         missing_skills=missing,
         summary=str(data.get("summary") or ""),
         strengths=_as_str_list(data.get("strengths")),

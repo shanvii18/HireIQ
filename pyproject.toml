@@ -12,7 +12,7 @@ addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.coverage.run]
-source = ["ai_engine", "backend"]
+source = ["ai_engine", "backend", "eval"]
 
 # ---------- Formatting ----------
 [tool.black]
@@ -39,7 +39,7 @@ ignore = ["E501"]  # line length is handled by black
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["ai_engine", "backend"]
+files = ["ai_engine", "backend", "eval"]
 
 [[tool.mypy.overrides]]
 module = ["fitz", "fitz.*", "sklearn.*", "nltk", "nltk.*"]

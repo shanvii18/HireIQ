@@ -16,7 +16,8 @@ def test_analyze_text_returns_valid_schema(client: TestClient) -> None:
     res = client.post("/analyze/", json={"resume_text": RESUME, "jd_text": JD})
     assert res.status_code == 200, res.text
     body = AnalyzeResponse.model_validate(res.json())
-    assert body.matched_skills == ["python", "sql", "machine learning", "aws"]
+    # Required skills now come from the JD: python, deep learning, nlp.
+    assert body.matched_skills == ["python"]
     assert body.missing_skills == ["deep learning", "nlp"]
     assert 0 <= body.ats_score <= 100
     assert body.strengths == ["Python"]

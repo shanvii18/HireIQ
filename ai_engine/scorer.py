@@ -63,8 +63,12 @@ def get_cosine_similarity(resume_text: str, jd_text: str) -> float:
     return round(score * 100, 2)
 
 
-def get_final_score(match_percent: float, cosine_score: float, has_jd: bool = True) -> float:
-    """Combine scores: 60% skill match + 40% text similarity (skill match only if no JD)."""
-    if not has_jd:
-        return round(float(match_percent), 2)
+def get_final_score(match_percent: float, cosine_score: float, has_skills: bool = True) -> float:
+    """Combine scores: 60% skill match + 40% text similarity.
+
+    If the JD names no known skills (has_skills=False), the skill part is
+    meaningless, so the score is the text similarity alone.
+    """
+    if not has_skills:
+        return round(float(cosine_score), 2)
     return round(match_percent * SKILL_WEIGHT + cosine_score * COSINE_WEIGHT, 2)

@@ -35,6 +35,8 @@ jobs:
         run: mypy
       - name: Pytest with coverage
         run: pytest --cov --cov-report=term --cov-fail-under=85
+      - name: Run matching evaluation (deterministic, no LLM)
+        run: python -m eval.run_eval --out-dir ci-results
 
   frontend:
     name: Frontend (lint, types, build)

@@ -9,6 +9,7 @@ AI resume analyser: upload a PDF resume and a job description, get a match score
 ## Features (working today)
 
 - PDF resume parsing (PyMuPDF) with clear errors for non-PDF, corrupted, scanned or oversized files
+- Skill extraction from any job description using a curated taxonomy of ~130 skills with aliases (e.g. `k8s` → kubernetes); must-have skills weigh double
 - Scoring: 60% weighted skill match + 40% TF-IDF cosine similarity (scikit-learn)
 - LLM insights and interview questions, with automatic fallback across providers (Groq → Gemini, both free tiers)
 - Typed API contract (Pydantic) shared by both endpoints; interactive docs at `/docs`
@@ -50,6 +51,9 @@ ai_engine/      parser, preprocessing, scorer, prompts, llm_providers, llm_route
 backend/        main (app, CORS, error handler), config, schemas, routes/, services/
 frontend/       Next.js app (app/, components/, lib/api.ts)
 tests/          pytest suite
+eval/           metrics + evaluation script
+data/eval/      labelled evaluation dataset
+results/        generated evaluation results
 .github/        CI workflow
 docs/           DECISIONS.md (design decisions)
 ```
@@ -94,6 +98,7 @@ Both images run as non-root users. The API image has a `/health` check and the f
 
 ```powershell
 python -m pytest --cov      # backend: unit + API tests, no network needed
+python -m eval.run_eval     # regenerate results/eval_matching.md
 ruff check .; black --check .; mypy   # lint, format, strict types
 cd frontend; npx tsc --noEmit; npm run lint; npm run build
 ```
@@ -110,10 +115,20 @@ Errors: `400` unreadable/non-PDF file, `413` file too large, `422` invalid input
 
 ## Known limitations (next phases)
 
-- The required-skill list is still fixed (6 ML skills). Phase 3 extracts skills from the job description.
 - TF-IDF is fitted on just two documents; Phase 4 adds embeddings and hybrid search.
 - No database, auth or deployment yet.
 
 ## Results
 
-_Coming in Phase 3 (evaluation scripts write to `results/`)._
+All numbers come from `python -m eval.run_eval` (full table: [results/eval_matching.md](results/eval_matching.md)).
+
+**Dataset:** 10 JDs × 8 candidates = 80 hand-labelled pairs (grades 0/1/2). It is **synthetic and small** (written for this project, single annotator), so treat the numbers as a sanity check and a method comparison, not real-world accuracy. See [data/eval/README.md](data/eval/README.md).
+
+| Method | nDCG@5 | P@3 | Shortlist F1 |
+|---|---|---|---|
+| Before (fixed 6 ML skills + TF-IDF) | 0.766 | 0.667 | 0.143 |
+| TF-IDF cosine only | 0.962 | 0.933 | 0.267 |
+| JD skill match only | 0.964 | 0.967 | 0.960 |
+| **Current (0.6 JD skills + 0.4 TF-IDF)** | **0.963** | **0.967** | **0.960** |
+
+What this honestly shows: reading the skills from the JD is the big improvement; adding TF-IDF did not help further on this data. Skill-extraction F1 (0.995) is **not** quoted as an achievement because the JDs, taxonomy and gold labels were written by the same author; a held-out set of real job postings is needed for that.

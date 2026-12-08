@@ -41,4 +41,5 @@ def test_cosine_returns_plain_float() -> None:
 
 def test_final_score_weights() -> None:
     assert get_final_score(100, 50) == 80.0
-    assert get_final_score(70, 0, has_jd=False) == 70.0
+    # No known skills in the JD: fall back to text similarity alone.
+    assert get_final_score(0, 42.5, has_skills=False) == 42.5
