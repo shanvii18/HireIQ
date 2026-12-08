@@ -167,3 +167,25 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Why:** tests stay fast, free, offline and cannot damage real data.
 - **Trade-off:** mongomock does not implement every MongoDB feature; a short manual smoke test against Atlas covers the gap.
 
+## Phase 6 — Coordinator mode
+
+### 32. Skills extracted once, when an opening is saved
+- **What:** creating or editing an opening runs the skill extractor on its JD and stores `required_skills` (with must-have weights) on the opening.
+- **Why:** every student comparison and every recruiter ranking reuses the same list, so results are consistent and fast; the coordinator sees the list before publishing (`/skills/preview`) and can reword the JD if a skill is missing.
+- **Trade-off:** improving the taxonomy later needs a re-save (or a one-off migration) to refresh old openings.
+
+### 33. Visibility enforced on the server, 404 instead of 403
+- **What:** students see only open openings, recruiters only their own company's, coordinators everything; an opening you may not see returns 404.
+- **Why:** the UI hiding a button is not security; a 404 also does not confirm that a hidden opening exists.
+- **Trade-off:** debugging "why can't I see it" is a little harder for staff.
+
+### 34. Company name copied onto openings
+- **What:** each opening stores `company_name`; renaming a company updates its openings.
+- **Why:** listing openings needs no second query (MongoDB has no joins by default).
+- **Trade-off:** a small, deliberate duplication that must be kept in sync in one place (`update_company`).
+
+### 35. Deleting a company in use is refused
+- **What:** `409` while the company still has openings or recruiter accounts.
+- **Why:** prevents orphaned openings and recruiters linked to nothing.
+- **Trade-off:** two steps to remove a company, which is safer for real placement data.
+

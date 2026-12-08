@@ -52,12 +52,13 @@ const MODES: Mode[] = [
     code: "03",
     name: "Coordinator",
     who: "Run the placement season from one place.",
-    href: null,
-    status: "In build",
+    href: "/coordinator",
+    status: "Live",
     capabilities: [
-      { text: "Add visiting companies", live: false },
-      { text: "Post roles and job descriptions", live: false },
-      { text: "Open drives for a batch", live: false },
+      { text: "Add visiting companies", live: true },
+      { text: "Post roles with eligibility (branch, CGPA, batch)", live: true },
+      { text: "Preview the skills each JD will be scored on", live: true },
+      { text: "Create recruiter logins per company", live: true },
     ],
   },
 ];

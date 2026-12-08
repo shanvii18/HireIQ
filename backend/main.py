@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
 from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
-from backend.routes import analysis, auth, upload
+from backend.routes import analysis, auth, placement, upload
 
 settings = get_settings()
 logging.basicConfig(
@@ -55,6 +55,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(placement.router)
 app.include_router(analysis.router)
 app.include_router(upload.router)
 

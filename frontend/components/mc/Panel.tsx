@@ -21,11 +21,13 @@ interface PanelProps {
   aside?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** No inner padding: for lists and grids that run edge to edge. */
+  flush?: boolean;
   children: React.ReactNode;
 }
 
 /** The basic container of the console: hairline border, mono header, corner brackets. */
-export default function Panel({ index, title, aside, className, bodyClassName, children }: PanelProps) {
+export default function Panel({ index, title, aside, className, bodyClassName, flush = false, children }: PanelProps) {
   return (
     <section className={cn("relative border border-line bg-panel/85", className)}>
       <Corners />
@@ -41,7 +43,7 @@ export default function Panel({ index, title, aside, className, bodyClassName, c
           {aside && <div className="label flex items-center gap-2">{aside}</div>}
         </header>
       )}
-      <div className={cn("p-4 sm:p-5", bodyClassName)}>{children}</div>
+      <div className={cn(!flush && "p-4 sm:p-5", bodyClassName)}>{children}</div>
     </section>
   );
 }

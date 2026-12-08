@@ -13,6 +13,7 @@ Campus placement console with three modes: **students** check their resume again
 - Scoring: 60% weighted skill match + 40% TF-IDF cosine similarity (scikit-learn)
 - LLM insights and interview questions, with automatic fallback across providers (Groq → Gemini, both free tiers)
 - Accounts with three roles (student / recruiter / coordinator): Argon2id password hashing, JWT bearer tokens, role checks on every route, students sign up themselves, staff accounts are created by a coordinator
+- **Coordinator console:** add visiting companies, post openings with eligibility (branches, minimum CGPA, batch), see the skills each JD will be scored on before publishing, open/close roles, create recruiter logins per company, live counts of companies, roles, students and resumes
 - Abuse protection for a public deployment: per-user limit on analyses (each costs LLM quota) and per-IP limit on login attempts
 - MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
 - Typed API contract (Pydantic); interactive docs at `/docs`
@@ -122,6 +123,10 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 | POST | `/auth/login` | JSON: `email`, `password` | token + user |
 | GET | `/auth/me` | – (Bearer token) | user |
 | POST / GET | `/auth/staff` | coordinator only | create / list recruiter and coordinator accounts |
+| GET / POST / PATCH / DELETE | `/companies` | read: signed in · write: coordinator | companies visiting campus |
+| GET / POST / PATCH / DELETE | `/openings` | read: by role · write: coordinator | roles with JD, eligibility and extracted skills |
+| POST | `/skills/preview` | staff | skills a JD would be scored on |
+| GET | `/coordinator/overview` | coordinator | live counts |
 | POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` (signed in) | `AnalyzeResponse` |
 | POST | `/analyze/` | JSON: `resume_text`, `jd_text` (signed in) | `AnalyzeResponse` |
 | GET | `/health` | – | `{"status": "ok"}` |

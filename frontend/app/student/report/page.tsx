@@ -184,7 +184,7 @@ function Report({ report }: { report: StoredReport }) {
       </Panel>
 
       {/* Row 3: SWOT */}
-      <Panel index="04" title="SWOT" aside={`AI · ${data.llm_used}`} className="mt-4" bodyClassName="p-0">
+      <Panel index="04" title="SWOT" aside={`AI · ${data.llm_used}`} className="mt-4" flush>
         <div className="grid gap-px bg-line sm:grid-cols-2">
           {SWOT.map(({ key, letter, label }) => (
             <SwotCell key={key} letter={letter} label={label} items={data[key]} />
