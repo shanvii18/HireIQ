@@ -55,7 +55,7 @@ export default function RolePage() {
       {/* Cards */}
       <div className="grid md:grid-cols-3 gap-8 max-w-6xl w-full">
 
-        {roles.map((role, i) => {
+        {roles.map((role) => {
           const Icon = role.icon;
 
           return (

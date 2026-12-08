@@ -1,173 +1,129 @@
-from ai_engine.preprocessing import clean_text, remove_stopwords, lemmatize_text
-from ai_engine.scorer import get_cosine_similarity, weighted_match, get_final_score
+"""Orchestrates one analysis: preprocess -> score -> LLM insights + questions."""
+
+from __future__ import annotations
+
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from typing import Any
+
 from ai_engine.llm_router import LLMRouter
-from ai_engine.question_generator import QuestionGenerator
-import json
+from ai_engine.preprocessing import preprocess
+from ai_engine.scorer import get_cosine_similarity, get_final_score, weighted_match
+from backend.schemas import AnalyzeResponse, InterviewQuestion, QuestionType
 
-llm = LLMRouter()
+logger = logging.getLogger(__name__)
+
+# Temporary fixed skill list. Phase 3 replaces this with skills extracted from the JD.
+REQUIRED_SKILLS: dict[str, int] = {
+    "python": 3,
+    "sql": 2,
+    "machine learning": 4,
+    "aws": 2,
+    "deep learning": 4,
+    "nlp": 3,
+}
 
 
-def _normalize_questions(questions_response):
-    """Normalize LLM question payloads into [{question: str}, ...]."""
-    data = questions_response.get("data", questions_response)
+@lru_cache(maxsize=1)
+def get_router() -> LLMRouter:
+    """One shared router per process (API clients are reused across requests)."""
+    return LLMRouter()
 
-    if isinstance(data, str):
-        try:
-            data = json.loads(data)
-        except json.JSONDecodeError:
-            data = {}
 
-    raw_qs = []
-    if isinstance(data, list):
-        raw_qs = data
-    elif isinstance(data, dict):
-        raw_qs = (
-            data.get("questions")
-            or data.get("interview_questions")
-            or []
-        )
-        if isinstance(raw_qs, dict):
-            flattened = []
-            for value in raw_qs.values():
-                if isinstance(value, list):
-                    flattened.extend(value)
-                elif value:
-                    flattened.append(value)
-            raw_qs = flattened
+def _as_str_list(value: Any) -> list[str]:
+    """Coerce an LLM field into a list of non-empty strings."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    return [str(v).strip() for v in value if str(v).strip()]
 
-    if isinstance(raw_qs, str):
-        raw_qs = [raw_qs]
 
-    if not isinstance(raw_qs, list):
-        raw_qs = []
+def _question_type(raw: Any) -> QuestionType:
+    label = str(raw or "").lower()
+    if "tech" in label:
+        return "Technical"
+    if "project" in label:
+        return "Project-based"
+    if "skill" in label or "gap" in label:
+        return "Skill-gap"
+    return "General"
 
-    normalized = []
-    for item in raw_qs:
+
+def normalize_questions(data: dict[str, Any]) -> list[InterviewQuestion]:
+    """Turn whatever shape the LLM returned into a clean list of questions.
+
+    Accepts {"questions": [...]} or {"interview_questions": [...]} where each item
+    is either a string or a dict with "question"/"text"/"q" and optional "type"/"level".
+    A dict of lists grouped by category is flattened.
+    """
+    raw = data.get("questions") or data.get("interview_questions") or []
+    if isinstance(raw, dict):
+        raw = [item for group in raw.values() for item in (group if isinstance(group, list) else [group])]
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+
+    questions: list[InterviewQuestion] = []
+    for item in raw:
         if isinstance(item, str) and item.strip():
-            normalized.append({"question": item.strip()})
+            questions.append(InterviewQuestion(question=item.strip()))
         elif isinstance(item, dict):
-            text = (
-                item.get("question")
-                or item.get("description")
-                or item.get("text")
-                or item.get("q")
-                or item.get("Question")
+            text = item.get("question") or item.get("text") or item.get("q") or item.get("Question")
+            if not isinstance(text, str) or not text.strip():
+                continue
+            level = item.get("level")
+            questions.append(
+                InterviewQuestion(
+                    question=text.strip(),
+                    type=_question_type(item.get("type") or item.get("category")),
+                    level=str(level) if level else None,
+                )
             )
-            if not text:
-                for value in item.values():
-                    if isinstance(value, str) and value.strip():
-                        text = value.strip()
-                        break
-            if text:
-                raw_type = (item.get("type") or item.get("category") or "").lower()
-
-                if "tech" in raw_type:
-                    q_type = "Technical"
-                elif "project" in raw_type:
-                    q_type = "Project-based"
-                elif "skill" in raw_type:
-                    q_type = "Skill-gap"
-                else:
-                    q_type = "General"
-
-                entry = {
-                    "question": str(text).strip(),
-                    "type": q_type
-                }   
-                if item.get("level"):
-                    entry["level"] = item["level"]
-                normalized.append(entry)
-
-    return normalized
+    return questions
 
 
-def get_full_analysis(resume_text: str, jd_text: str):
-    print("STEP 1: function called")
+def get_full_analysis(resume_text: str, jd_text: str) -> AnalyzeResponse:
+    """Run the full analysis for one resume and job description."""
+    resume = preprocess(resume_text)
+    jd = preprocess(jd_text)
 
-    # -----------------------------
-    # 1. Preprocessing
-    # -----------------------------
-    resume = lemmatize_text(remove_stopwords(clean_text(resume_text)))
-    jd = lemmatize_text(remove_stopwords(clean_text(jd_text)))
-    print("STEP 2: preprocessing done")
-
-    # -----------------------------
-    # 2. Skills
-    # -----------------------------
-    required_skills = {
-        "python": 3,
-        "sql": 2,
-        "machine learning": 4,
-        "aws": 2,
-        "deep learning": 4,
-        "nlp": 3
-    }
-
-    # -----------------------------
-    # 3. Scoring
-    # -----------------------------
     cosine = get_cosine_similarity(resume, jd)
-
-    matched, missing, match_percent = weighted_match(resume, required_skills)
-
-    final_score = get_final_score(match_percent, cosine, True)
-
+    matched, missing, match_percent = weighted_match(resume, REQUIRED_SKILLS)
+    final_score = get_final_score(match_percent, cosine, has_jd=True)
     scores = {
-        "ats_score": round(final_score, 2),
-        "cosine_score": round(cosine, 2),
-        "skill_match_percent": round(match_percent, 2),
+        "ats_score": final_score,
+        "cosine_score": cosine,
+        "skill_match_percent": match_percent,
         "matched_skills": matched,
-        "missing_skills": missing
+        "missing_skills": missing,
     }
+    logger.info("Scoring done: ats=%.2f cosine=%.2f skills=%.2f", final_score, cosine, match_percent)
 
-    print("STEP 3: scoring done", scores)
+    # The two LLM calls are independent, so run them in parallel to halve wait time.
+    router = get_router()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        insights_future = pool.submit(router.generate_insights, resume_text, jd_text, scores)
+        questions_future = pool.submit(router.generate_questions, resume_text, jd_text, missing)
+        insights = insights_future.result()
+        questions = questions_future.result()
 
-   # question generate
-    qg = QuestionGenerator()
-    questions = qg.generate_questions(resume_text, jd_text, missing)
-
-
-    questions_list = _normalize_questions(questions)
-    print("FINAL QUESTIONS:", questions_list)
-    # -----------------------------
-    # 4. LLM Insights
-    # -----------------------------
-    print("STEP 4: calling LLM")
-
-    insights = llm.generate(resume_text, jd_text, scores)
-    print("STEP Q: questions", questions)
-
-
-
-    print("STEP 5: LLM response", insights)
-
-    # -----------------------------
-    # 5. Final Response
-    # -----------------------------
-    insight_data = insights.get("data", {})
-
-    final_response = {
-        # SCORES
-        "ats_score": scores.get("ats_score"),
-        "cosine_score": scores.get("cosine_score"),
-        "skill_match_percent": scores.get("skill_match_percent"),
-
-        "matched_skills": scores.get("matched_skills", []),
-        "missing_skills": scores.get("missing_skills", []),
-
-        # 🔥 FLATTEN SWOT
-        "strengths": insight_data.get("strengths", []),
-        "weaknesses": insight_data.get("weaknesses", []),
-        "opportunities": insight_data.get("opportunities", []),
-        "threats": insight_data.get("threats", []),
-
-        # 🔥 QUESTIONS FIX (ENSURE ARRAY)
-        "questions": questions_list,
-
-        # 🔥 RENAME
-        "advice": insight_data.get("career_advice", ""),
-
-        "llm_used": insights.get("provider", "unknown")
-    }
-
-    return final_response
+    logger.info("LLM done: insights=%s questions=%s", insights.provider, questions.provider)
+    data = insights.data
+    return AnalyzeResponse(
+        ats_score=final_score,
+        cosine_score=cosine,
+        skill_match_percent=match_percent,
+        matched_skills=matched,
+        missing_skills=missing,
+        summary=str(data.get("summary") or ""),
+        strengths=_as_str_list(data.get("strengths")),
+        weaknesses=_as_str_list(data.get("weaknesses")),
+        opportunities=_as_str_list(data.get("opportunities")),
+        threats=_as_str_list(data.get("threats")),
+        advice=str(data.get("career_advice") or data.get("advice") or ""),
+        questions=normalize_questions(questions.data),
+        llm_used=insights.provider,
+    )

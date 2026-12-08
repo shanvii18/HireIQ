@@ -1,42 +1,69 @@
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+"""Scoring: weighted skill match, TF-IDF cosine similarity, and the combined score.
+
+All scores are on a 0-100 scale and returned as plain Python floats
+(not numpy types) so they serialise cleanly to JSON.
+"""
+
+from __future__ import annotations
+
 import re
 
-def weighted_match(resume_text, required_skills):
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+SKILL_WEIGHT = 0.6
+COSINE_WEIGHT = 0.4
+
+
+def _skill_pattern(skill: str) -> re.Pattern[str]:
+    """Match a skill as a whole term. Handles skills ending in symbols like "c++"."""
+    escaped = re.escape(skill.lower())
+    return re.compile(rf"(?<![a-z0-9]){escaped}(?![a-z0-9+#])")
+
+
+def weighted_match(
+    resume_text: str, required_skills: dict[str, int]
+) -> tuple[list[str], list[str], float]:
+    """Check which required skills appear in the resume.
+
+    Args:
+        resume_text: preprocessed resume text.
+        required_skills: skill -> importance weight.
+
+    Returns:
+        (matched skills, missing skills, weighted match percentage 0-100)
+    """
     total_weight = sum(required_skills.values())
-    matched_weight = 0
-    found_skills, missing_skills = [], []
-
-    resume_text = resume_text.lower()
-
-    for skill, weight in required_skills.items():
-        pattern = r'\b' + re.escape(skill.lower()) + r'\b'
-
-        if re.search(pattern, resume_text):
-            matched_weight += weight
-            found_skills.append(skill)
-        else:
-            missing_skills.append(skill)
-
     if total_weight == 0:
         return [], [], 0.0
 
-    match_percentage = (matched_weight / total_weight) * 100
-    return found_skills, missing_skills, round(match_percentage, 2)
+    text = resume_text.lower()
+    matched: list[str] = []
+    missing: list[str] = []
+    matched_weight = 0
+    for skill, weight in required_skills.items():
+        if _skill_pattern(skill).search(text):
+            matched.append(skill)
+            matched_weight += weight
+        else:
+            missing.append(skill)
+
+    return matched, missing, round(matched_weight / total_weight * 100, 2)
 
 
-def get_cosine_similarity(resume_text, jd_text):
-    if not jd_text or not jd_text.strip():
+def get_cosine_similarity(resume_text: str, jd_text: str) -> float:
+    """TF-IDF cosine similarity between resume and JD, 0-100."""
+    if not resume_text.strip() or not jd_text.strip():
         return 0.0
-
-    vectorizer = TfidfVectorizer()
-    vectors = vectorizer.fit_transform([resume_text, jd_text])
-
-    score = cosine_similarity(vectors[0], vectors[1])[0][0]
+    vectors = TfidfVectorizer(token_pattern=r"(?u)\b\w[\w.+#]*").fit_transform(
+        [resume_text, jd_text]
+    )
+    score = float(cosine_similarity(vectors[0], vectors[1])[0][0])
     return round(score * 100, 2)
 
 
-def get_final_score(match_percent, cosine_score, has_jd=True):
-    if has_jd:
-        return round((match_percent * 0.6) + (cosine_score * 0.4), 2)
-    return match_percent
+def get_final_score(match_percent: float, cosine_score: float, has_jd: bool = True) -> float:
+    """Combine scores: 60% skill match + 40% text similarity (skill match only if no JD)."""
+    if not has_jd:
+        return round(float(match_percent), 2)
+    return round(match_percent * SKILL_WEIGHT + cosine_score * COSINE_WEIGHT, 2)

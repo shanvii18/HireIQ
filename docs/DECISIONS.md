@@ -1,0 +1,55 @@
+# Design decisions
+
+Each entry: **what** we chose, **why**, and the **trade-off**.
+
+## Phase 1 — Fixes and foundations
+
+### 1. Provider list with automatic fallback (Groq → Gemini)
+- **What:** `LLMRouter` tries providers in the order given by `LLM_PROVIDERS` and returns the first valid answer; if all fail, it returns a safe fallback payload.
+- **Why:** free tiers have rate limits and models get retired (the old `llama3-70b-8192` was removed by Groq and silently broke every call). A second provider keeps the app working.
+- **Trade-off:** answers can differ slightly depending on which provider replied; `llm_used` in the response makes this visible.
+
+### 2. Lazy API clients
+- **What:** each provider creates its SDK client on first use, not at import time.
+- **Why:** before, a missing `GROQ_API_KEY` or `OPENAI_API_KEY` crashed the whole server on startup, even if that provider was never used.
+- **Trade-off:** a missing key is discovered on the first request instead of at startup; it is logged and the router falls back.
+
+### 3. JSON mode + tolerant parsing
+- **What:** request JSON output (`response_format=json_object` / `response_mime_type`) and still strip ```json fences before parsing.
+- **Why:** JSON mode makes valid JSON far more likely; the parser is a safety net for models that ignore it.
+- **Trade-off:** valid JSON is not the same as the right fields, so `normalize_questions` and `_as_str_list` coerce the shape. Full schema validation with retries comes in Phase 5.
+
+### 4. Two LLM calls run in parallel
+- **What:** insights and questions are submitted to a 2-thread pool at the same time.
+- **Why:** they don't depend on each other, so total wait ≈ the slower call instead of the sum.
+- **Trade-off:** two simultaneous requests count against the free-tier rate limit at once.
+
+### 5. Blocking work off the event loop
+- **What:** `/analyze/` is a plain `def` (FastAPI runs it in a thread pool); `/upload-analyze` stays `async` for the upload but calls parsing and analysis via `run_in_threadpool`.
+- **Why:** the old `async def` called blocking LLM code directly, freezing every other request while one analysis ran.
+- **Trade-off:** thread pools have a size limit (40 by default); fine at this scale, a task queue would be the next step.
+
+### 6. One response schema for both endpoints
+- **What:** `backend/schemas.py` defines `AnalyzeResponse`, used by both routes and mirrored in `frontend/lib/api.ts`.
+- **Why:** `/analyze/` declared a field (`insights`) the service never returned, so it always failed with 500. One shared contract prevents this drift.
+- **Trade-off:** the TypeScript type is maintained by hand; generating it from the OpenAPI spec is a possible later improvement.
+
+### 7. Upload validation by content, not filename
+- **What:** check the `%PDF` magic bytes, read at most `MAX_UPLOAD_MB + 1 byte`, cap pages at 10, and return 400/413 with a friendly message.
+- **Why:** filenames and content types are set by the client and can lie; reading with a cap avoids loading huge files into memory.
+- **Trade-off:** Starlette may still spool a large upload to a temp file before our check; a reverse proxy body-size limit would stop it earlier.
+
+### 8. Locked-down CORS and no leaked errors
+- **What:** allowed origins come from `ALLOWED_ORIGINS` (default `http://localhost:3000`), credentials off; a global handler logs exceptions and returns a generic 500.
+- **Why:** `*` with credentials is unsafe, and returning `str(exception)` can leak internals.
+- **Trade-off:** every deployed frontend URL must be added to `ALLOWED_ORIGINS`.
+
+### 9. Logging instead of print
+- **What:** standard `logging` with levels; resumes and LLM outputs are no longer printed.
+- **Why:** prints of emoji crashed the server on Windows consoles (cp1252), and printing resumes put personal data in logs.
+- **Trade-off:** less verbose debugging by default; set `LOG_LEVEL=DEBUG` when needed.
+
+### 10. Keep `+`, `#`, `.` in cleaned text
+- **What:** preprocessing keeps these characters and skill matching uses custom word boundaries.
+- **Why:** "C++" and "C#" were both reduced to "c", and "java" could match inside "javascript".
+- **Trade-off:** slightly more complex regexes, covered by unit tests.

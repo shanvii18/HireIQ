@@ -1,21 +1,57 @@
-# PREPROCESSING
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-from nltk.stem import WordNetLemmatizer
+"""Text preprocessing: normalise, remove stopwords, lemmatise.
+
+Characters such as "+", "#" and "." are kept so that tech terms like
+"c++", "c#" and "node.js" survive cleaning.
+"""
+
+from __future__ import annotations
+
+import logging
 import re
+from functools import lru_cache
 
-lemmatizer = WordNetLemmatizer()
+from nltk.stem import WordNetLemmatizer
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
-def clean_text(text):
-    text = text.lower()
-    text = re.sub(r'\n+', ' ', text)
-    text = re.sub(r'\s+', ' ', text)
-    text = re.sub(r'[^a-z0-9. ]', '', text)
-    return text.strip()
+logger = logging.getLogger(__name__)
 
-def remove_stopwords(text):
-    words = text.split()
-    return " ".join([w for w in words if w not in ENGLISH_STOP_WORDS])
+_WHITESPACE = re.compile(r"\s+")
+_DISALLOWED = re.compile(r"[^a-z0-9.+# ]")
 
-def lemmatize_text(text):
-    words = text.split()
-    return " ".join([lemmatizer.lemmatize(w) for w in words])
+
+@lru_cache(maxsize=1)
+def _get_lemmatizer() -> WordNetLemmatizer:
+    """Return a lemmatiser, downloading WordNet data once if it is missing."""
+    import nltk
+
+    try:
+        nltk.data.find("corpora/wordnet.zip")
+    except LookupError:
+        logger.info("Downloading NLTK WordNet data (first run only)")
+        nltk.download("wordnet", quiet=True)
+    return WordNetLemmatizer()
+
+
+def clean_text(text: str) -> str:
+    """Lowercase, collapse whitespace, and drop characters outside [a-z0-9.+# ]."""
+    text = _WHITESPACE.sub(" ", text.lower())
+    text = _DISALLOWED.sub("", text)
+    # Strip sentence-ending dots ("python." -> "python") but keep "node.js".
+    words = [w.rstrip(".") for w in text.split()]
+    return " ".join(w for w in words if w)
+
+
+def remove_stopwords(text: str) -> str:
+    """Remove common English stopwords (scikit-learn's list)."""
+    return " ".join(w for w in text.split() if w not in ENGLISH_STOP_WORDS)
+
+
+def lemmatize_text(text: str) -> str:
+    """Reduce each word to its dictionary form, e.g. "models" -> "model"."""
+    lemmatizer = _get_lemmatizer()
+    return " ".join(lemmatizer.lemmatize(w) for w in text.split())
+
+
+def preprocess(text: str) -> str:
+    """Full pipeline used before scoring: clean, remove stopwords, lemmatise."""
+    return lemmatize_text(remove_stopwords(clean_text(text)))

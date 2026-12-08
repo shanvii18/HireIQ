@@ -1,5 +1,5 @@
 "use client";
-import { motion } from "framer-motion";
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import GlowBackground from "@/components/GlowBackground";
 import AIVisualizer from "@/components/AIVisualizer";
@@ -49,12 +49,9 @@ export default function Home() {
 
           <div className="mt-8 flex gap-4">
 
-            <motion.button
-  onClick={() => window.location.href = "/role"}
-  className="rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 px-7 py-3 font-semibold shadow-lg shadow-purple-500/30"
->
-  Analyze Resume →
-</motion.button>
+            <Link href="/role" className="rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 px-7 py-3 font-semibold shadow-lg shadow-purple-500/30">
+              Analyze Resume →
+            </Link>
             <button className="rounded-xl border border-white/10 bg-white/5 px-7 py-3 backdrop-blur-xl">
               View Demo
             </button>

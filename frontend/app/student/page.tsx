@@ -49,7 +49,7 @@ export default function StudentPage() {
 
           {/* SMART */}
           <div
-            onClick={() => router.push("/analyze/smart")}
+            aria-disabled="true"
             className="
               rounded-3xl
               border border-white/10

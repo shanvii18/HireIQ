@@ -1,67 +1,28 @@
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+"""POST /analyze/ : analyse a resume pasted as text."""
+
+from __future__ import annotations
+
 import logging
 
+from fastapi import APIRouter
+
+from backend.schemas import AnalyzeRequest, AnalyzeResponse, ErrorResponse
 from backend.services.analyzer_service import get_full_analysis
 
-# Logger setup
 logger = logging.getLogger(__name__)
 
-router = APIRouter(
-    prefix="/analyze",
-    tags=["Analysis"]
+router = APIRouter(prefix="/analyze", tags=["Analysis"])
+
+
+@router.post(
+    "/",
+    response_model=AnalyzeResponse,
+    responses={422: {"description": "Invalid input"}, 500: {"model": ErrorResponse}},
 )
+def analyze(data: AnalyzeRequest) -> AnalyzeResponse:
+    """Score a resume against a job description and generate AI insights.
 
-
-# -----------------------------
-# Request Schema
-# -----------------------------
-class AnalyzeRequest(BaseModel):
-    resume_text: str = Field(..., min_length=10)
-    jd_text: str = Field(..., min_length=10)
-
-
-# -----------------------------
-# Response Schema (important for production)
-# -----------------------------
-class AnalyzeResponse(BaseModel):
-    ats_score: float
-    cosine_score: float
-    skill_match_percent: float
-    matched_skills: list[str]
-    missing_skills: list[str]
-    insights: dict
-    llm_used: str
-    questions: list
-
-
-# -----------------------------
-# Endpoint
-# -----------------------------
-@router.post("/", response_model=AnalyzeResponse, status_code=status.HTTP_200_OK)
-def analyze(data: AnalyzeRequest):
-    try:
-        logger.info("Analysis request received")
-
-        result = get_full_analysis(
-            data.resume_text,
-            data.jd_text
-        )
-
-        logger.info("Analysis completed successfully")
-
-        return result
-
-    except ValueError as ve:
-        logger.warning(f"Validation/Value error: {str(ve)}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(ve)
-        )
-
-    except Exception as e:
-        logger.error(f"Internal error: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error. Please try again later."
-        )
+    Declared with ``def`` (not ``async def``) on purpose: FastAPI runs it in a
+    worker thread, so the slow blocking LLM calls do not freeze the event loop.
+    """
+    return get_full_analysis(data.resume_text, data.jd_text)
