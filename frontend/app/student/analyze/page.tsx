@@ -56,7 +56,7 @@ export default function ManualAnalysisPage() {
         RESULT_STORAGE_KEY,
         serializeReport({ result, fileName: file.name, analyzedAt: new Date().toISOString() }),
       );
-      router.push("/result");
+      router.push("/student/report");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setLoading(false);

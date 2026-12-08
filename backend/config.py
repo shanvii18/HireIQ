@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import secrets
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -10,6 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+logger = logging.getLogger(__name__)
 
 
 def _csv(value: str) -> list[str]:
@@ -23,6 +26,13 @@ class Settings:
     allowed_origins: list[str] = field(default_factory=lambda: ["http://localhost:3000"])
     max_upload_mb: int = 5
     log_level: str = "INFO"
+    mongodb_uri: str = ""
+    mongodb_db: str = "hireiq"
+    # Signs login tokens. Must be a long random string in production.
+    jwt_secret: str = field(default="", repr=False)
+    jwt_expire_minutes: int = 480
+    # Per-user limit on analyses (each one costs LLM quota).
+    analyses_per_hour: int = 20
 
     @property
     def max_upload_bytes(self) -> int:
@@ -33,8 +43,18 @@ class Settings:
 def get_settings() -> Settings:
     """Load .env once (real environment variables win), then build Settings."""
     load_dotenv(PROJECT_ROOT / ".env", override=False)
+    jwt_secret = os.getenv("JWT_SECRET", "")
+    if len(jwt_secret) < 32:
+        # A random secret keeps local dev working, but every restart logs everyone out.
+        logger.warning("JWT_SECRET missing or shorter than 32 chars; using a random one.")
+        jwt_secret = secrets.token_urlsafe(48)
     return Settings(
         allowed_origins=_csv(os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")),
         max_upload_mb=int(os.getenv("MAX_UPLOAD_MB", "5")),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        mongodb_uri=os.getenv("MONGODB_URI", ""),
+        mongodb_db=os.getenv("MONGODB_DB", "hireiq"),
+        jwt_secret=jwt_secret,
+        jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "480")),
+        analyses_per_hour=int(os.getenv("ANALYSES_PER_HOUR", "20")),
     )

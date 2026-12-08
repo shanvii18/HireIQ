@@ -12,7 +12,10 @@ Campus placement console with three modes: **students** check their resume again
 - Skill extraction from any job description using a curated taxonomy of ~130 skills with aliases (e.g. `k8s` → kubernetes); must-have skills weigh double
 - Scoring: 60% weighted skill match + 40% TF-IDF cosine similarity (scikit-learn)
 - LLM insights and interview questions, with automatic fallback across providers (Groq → Gemini, both free tiers)
-- Typed API contract (Pydantic) shared by both endpoints; interactive docs at `/docs`
+- Accounts with three roles (student / recruiter / coordinator): Argon2id password hashing, JWT bearer tokens, role checks on every route, students sign up themselves, staff accounts are created by a coordinator
+- Abuse protection for a public deployment: per-user limit on analyses (each costs LLM quota) and per-IP limit on login attempts
+- MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
+- Typed API contract (Pydantic); interactive docs at `/docs`
 - "Mission Control" frontend (Next.js + TypeScript): dark, data-dense design system with a live API status bar; the report shows how the score was computed, skill coverage, SWOT and filterable interview questions
 
 ## Design
@@ -25,7 +28,8 @@ Screenshots will be added with the deployment.
 
 | Layer | Tools |
 |---|---|
-| Backend | Python 3.11, FastAPI, Pydantic, Uvicorn |
+| Backend | Python 3.11, FastAPI, Pydantic, Uvicorn, PyMongo, PyJWT, Argon2 |
+| Database | MongoDB Atlas (free M0); mongomock in tests |
 | NLP / ML | scikit-learn (TF-IDF), NLTK (WordNet lemmatiser) |
 | LLM | Groq (`openai/gpt-oss-120b`), Google Gemini (`gemini-2.5-flash`); OpenAI optional |
 | Frontend | Next.js 16, React 19, TypeScript (strict), Tailwind CSS 4 (design tokens), lucide icons |
@@ -72,7 +76,8 @@ Backend (from the project root):
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-Copy-Item .env.example .env      # then add your free GROQ_API_KEY (and GEMINI_API_KEY)
+Copy-Item .env.example .env      # add GROQ_API_KEY, GEMINI_API_KEY, MONGODB_URI, JWT_SECRET
+python -m scripts.create_user --name "T&P Cell" --email tnp@college.edu   # first coordinator (asks for a password)
 uvicorn backend.main:app --reload --port 8000
 ```
 
@@ -113,16 +118,21 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` | `AnalyzeResponse` |
-| POST | `/analyze/` | JSON: `resume_text`, `jd_text` | `AnalyzeResponse` |
+| POST | `/auth/signup` | JSON: student details | token + user |
+| POST | `/auth/login` | JSON: `email`, `password` | token + user |
+| GET | `/auth/me` | – (Bearer token) | user |
+| POST / GET | `/auth/staff` | coordinator only | create / list recruiter and coordinator accounts |
+| POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` (signed in) | `AnalyzeResponse` |
+| POST | `/analyze/` | JSON: `resume_text`, `jd_text` (signed in) | `AnalyzeResponse` |
 | GET | `/health` | – | `{"status": "ok"}` |
 
-Errors: `400` unreadable/non-PDF file, `413` file too large, `422` invalid input, `500` internal error (details are logged, never returned).
+Errors: `400` unreadable/non-PDF file, `401` not signed in, `403` wrong role, `409` email taken, `413` file too large, `422` invalid input, `429` rate limit, `503` database not configured, `500` internal error (details are logged, never returned).
 
 ## Known limitations (next phases)
 
 - TF-IDF is fitted on just two documents; a later phase adds embeddings and hybrid search.
-- No database, auth or deployment yet: recruiter and coordinator modes are shown as "in build" until then.
+- Rate limits are kept in process memory (fine for one server; several servers would need a shared store such as Redis).
+- Not deployed yet.
 
 ## Results
 

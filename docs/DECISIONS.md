@@ -135,3 +135,35 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Why:** no setState-inside-effect workaround, correct server rendering, and an old saved result can't crash the page.
 - **Trade-off:** the report lives only in this browser; saved history comes with the database phase.
 
+## Phase 5 — Database, accounts and roles
+
+### 26. MongoDB Atlas with a small repository layer
+- **What:** PyMongo against a free Atlas M0 cluster. Routes call functions in `backend/repositories/` and never build queries themselves. Indexes (unique email, etc.) are created at startup.
+- **Why:** placement data (companies, openings with nested criteria, resumes, analyses) is document-shaped and changes as features grow; Atlas is free with no card and nothing runs on the laptop.
+- **Trade-off:** no joins or schema enforcement in the database, so Pydantic models are the schema; a SQL database would give stronger guarantees for highly relational data.
+
+### 27. Argon2id for passwords
+- **What:** `argon2-cffi` with its recommended parameters; each hash carries its own random salt.
+- **Why:** Argon2id is memory-hard (expensive to brute-force on GPUs) and the current OWASP recommendation.
+- **Trade-off:** hashing takes tens of milliseconds by design, which slows tests and logins slightly.
+
+### 28. Stateless JWT bearer tokens
+- **What:** HS256-signed token with user id, role and an 8-hour expiry, sent in the `Authorization` header; the algorithm is pinned when decoding, and every request re-loads the user so a deleted user or a changed role is rejected immediately.
+- **Why:** frontend (Vercel) and API (Hugging Face) are on different domains, where headers are simpler than cross-site cookies; no session table to store.
+- **Trade-off:** a token cannot be revoked before it expires (except by deleting the user or rotating `JWT_SECRET`), and the browser keeps it in localStorage, which XSS could read. Mitigations: short expiry, React's output escaping, no third-party scripts.
+
+### 29. No public staff sign-up
+- **What:** only students sign up. The first coordinator is created with `python -m scripts.create_user`; coordinators then create recruiter accounts linked to a company.
+- **Why:** a public "I am a recruiter" button would let anyone see student resumes.
+- **Trade-off:** onboarding a recruiter needs a coordinator, which matches how campus placement actually works.
+
+### 30. Rate limits before going public
+- **What:** 20 analyses per user per hour and 10 login attempts per IP per minute, with `429` + `Retry-After`. Analysis endpoints now require sign-in.
+- **Why:** each analysis spends free LLM quota; without limits one script could exhaust it for everyone. Login limits slow password guessing.
+- **Trade-off:** the counters live in process memory (sliding window), correct for a single server only.
+
+### 31. Tests never touch Atlas
+- **What:** `tests/conftest.py` blanks `MONGODB_URI` before importing the app and injects a `mongomock` database with the real indexes.
+- **Why:** tests stay fast, free, offline and cannot damage real data.
+- **Trade-off:** mongomock does not implement every MongoDB feature; a short manual smoke test against Atlas covers the gap.
+

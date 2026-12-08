@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ai_engine.parser import ResumeParseError, extract_text
 from backend.config import get_settings
+from backend.deps import AnalysisUser
 from backend.schemas import MAX_TEXT, MIN_TEXT, AnalyzeResponse, ErrorResponse
 from backend.services.analyzer_service import get_full_analysis
 
@@ -20,12 +21,15 @@ router = APIRouter(tags=["Upload"])
     response_model=AnalyzeResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Unreadable or non-PDF file"},
+        401: {"model": ErrorResponse},
         413: {"model": ErrorResponse, "description": "File too large"},
+        429: {"model": ErrorResponse, "description": "Rate limit"},
     },
 )
 async def upload_analyze(
     file: Annotated[UploadFile, File(description="Resume as a PDF")],
     jd_text: Annotated[str, Form(min_length=MIN_TEXT, max_length=MAX_TEXT)],
+    _: AnalysisUser,
 ) -> AnalyzeResponse:
     """Extract text from the PDF, then run the same analysis as /analyze/."""
     limit = get_settings().max_upload_bytes

@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { checkHealth } from "@/lib/api";
+import { clearSession, ROLE_HOME, ROLE_LABEL } from "@/lib/session";
+import { useSession } from "@/lib/useSession";
 import { cn } from "@/lib/utils";
 
 type ApiState = "checking" | "online" | "offline";
@@ -55,6 +57,39 @@ const apiStyle: Record<ApiState, { dot: string; text: string }> = {
   offline: { dot: "bg-bad animate-blink", text: "API · offline" },
 };
 
+/** Signed-in user (name, role, sign out) or a sign-in link. Renders nothing until known. */
+function Account() {
+  const session = useSession();
+  const router = useRouter();
+  if (session === undefined) return null;
+  if (session === null) {
+    return (
+      <Link href="/login" className="border border-line-strong px-3 py-1 text-ink transition-colors hover:border-accent hover:text-accent">
+        Sign in
+      </Link>
+    );
+  }
+  const { user } = session;
+  return (
+    <div className="flex items-center gap-3">
+      <Link href={ROLE_HOME[user.role]} className="flex items-center gap-2 text-ink hover:text-accent">
+        <span className="hidden max-w-[14ch] truncate normal-case tracking-normal lg:inline">{user.name}</span>
+        <span className="border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-accent">{ROLE_LABEL[user.role]}</span>
+      </Link>
+      <button
+        type="button"
+        onClick={() => {
+          clearSession();
+          router.push("/");
+        }}
+        className="text-dim transition-colors hover:text-bad"
+      >
+        Sign out
+      </button>
+    </div>
+  );
+}
+
 export default function TopBar() {
   const pathname = usePathname();
   const api = useApiState();
@@ -75,7 +110,7 @@ export default function TopBar() {
         </div>
 
         <div className="flex items-center gap-5 font-mono text-[11px] uppercase tracking-[0.12em] text-dim">
-          <span className="flex items-center gap-2" role="status" aria-live="polite">
+          <span className="hidden items-center gap-2 sm:flex" role="status" aria-live="polite">
             <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", apiStyle[api].dot)} />
             {apiStyle[api].text}
           </span>
@@ -83,6 +118,8 @@ export default function TopBar() {
             {clock ?? "--:--:--"}
           </span>
           <span className="hidden text-faint md:block">IST</span>
+          <span aria-hidden className="hidden h-4 w-px bg-line sm:block" />
+          <Account />
         </div>
       </div>
     </header>

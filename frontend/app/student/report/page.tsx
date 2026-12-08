@@ -65,7 +65,7 @@ export default function ResultPage() {
       <main className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-24 sm:px-6">
         <p className="label">No report</p>
         <h1 className="display text-6xl">Nothing analysed yet</h1>
-        <ButtonLink href="/analyze/manual">
+        <ButtonLink href="/student/analyze">
           Run an analysis <Arrow />
         </ButtonLink>
       </main>
@@ -93,7 +93,7 @@ function Report({ report }: { report: StoredReport }) {
           </p>
           <h1 className="display mt-4 text-[clamp(2.75rem,6vw,5rem)]">Analysis report</h1>
         </div>
-        <ButtonLink href="/analyze/manual" variant="ghost">
+        <ButtonLink href="/student/analyze" variant="ghost">
           New analysis <Arrow />
         </ButtonLink>
       </div>

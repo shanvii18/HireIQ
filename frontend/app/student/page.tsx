@@ -8,7 +8,7 @@ const OPTIONS = [
     title: "Against a job description",
     body: "Upload your resume, paste any JD. Get your score, matched and missing skills, a SWOT and interview questions.",
     input: "PDF resume + JD text",
-    href: "/analyze/manual",
+    href: "/student/analyze",
   },
   {
     code: "B",

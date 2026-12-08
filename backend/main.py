@@ -7,13 +7,16 @@ Run from the project root:
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
-from backend.routes import analysis, upload
+from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
+from backend.routes import analysis, auth, upload
 
 settings = get_settings()
 logging.basicConfig(
@@ -22,22 +25,43 @@ logging.basicConfig(
 )
 logger = logging.getLogger("hireiq")
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Create MongoDB indexes at startup. The app still starts without a DB
+    (health checks work), but DB-backed routes will return 503."""
+    try:
+        ensure_indexes(get_db())
+    except DatabaseNotConfiguredError:
+        logger.warning("MONGODB_URI not set: accounts and placement data are unavailable.")
+    except Exception:
+        logger.exception("Could not reach MongoDB at startup")
+    yield
+
+
 app = FastAPI(
     title="HireIQ API",
-    version="0.2.0",
-    description="Resume vs job-description matching with AI insights.",
+    version="0.3.0",
+    description="Campus placement platform: resume matching for students, recruiters and coordinators.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
-    allow_credentials=False,  # No cookies are used; tokens (Phase 6) go in headers.
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_credentials=False,  # No cookies: the login token travels in the Authorization header.
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
+app.include_router(auth.router)
 app.include_router(analysis.router)
 app.include_router(upload.router)
+
+
+@app.exception_handler(DatabaseNotConfiguredError)
+async def db_not_configured(request: Request, exc: DatabaseNotConfiguredError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": "Database is not configured."})
 
 
 @app.exception_handler(Exception)

@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import os
+
+# Set before any backend import: tests must never reach the real Atlas cluster
+# from .env, and need a fixed signing key. (load_dotenv never overrides these.)
+os.environ["MONGODB_URI"] = ""
+os.environ["JWT_SECRET"] = "test-only-secret-" + "x" * 32
+
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import fitz
+import mongomock
 import pytest
 from fastapi.testclient import TestClient
 
@@ -66,12 +74,85 @@ def make_pdf(text: str) -> bytes:
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    """API client whose LLM router uses a fake provider."""
+def db() -> Any:
+    """A fresh in-memory MongoDB for each test (mongomock), with real indexes."""
+    from backend.db import ensure_indexes
+
+    database = mongomock.MongoClient().hireiq_test
+    ensure_indexes(database)
+    return database
+
+
+@pytest.fixture
+def anon_client(monkeypatch: pytest.MonkeyPatch, db: Any) -> Iterator[TestClient]:
+    """API client (not signed in) with a fake LLM and the in-memory database."""
+    from backend import deps
+    from backend.db import get_db
     from backend.main import app
     from backend.services import analyzer_service
 
     fake_router = LLMRouter(providers=[RoutingFakeProvider("fake")])
     monkeypatch.setattr(analyzer_service, "get_router", lambda: fake_router)
+    app.dependency_overrides[get_db] = lambda: db
+    deps.login_limiter.reset()
+    deps.analysis_limiter.reset()
     with TestClient(app) as test_client:
         yield test_client
+    app.dependency_overrides.clear()
+
+
+STUDENT = {
+    "name": "Rohan Mehta",
+    "email": "rohan@example.edu",
+    "password": "correct-horse-1",
+    "branch": "CSE",
+    "batch_year": 2027,
+    "cgpa": 8.1,
+}
+
+
+def signup_student(client: TestClient, **overrides: Any) -> dict[str, Any]:
+    """Sign up a student; returns the token response JSON."""
+    res = client.post("/auth/signup", json={**STUDENT, **overrides})
+    assert res.status_code == 201, res.text
+    body: dict[str, Any] = res.json()
+    return body
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def make_staff(db: Any, role: str, email: str, company_id: Any = None) -> None:
+    """Insert a recruiter/coordinator directly (as the bootstrap script would)."""
+    from backend.auth_schemas import StaffCreate
+    from backend.repositories import users
+
+    data = StaffCreate(name=f"{role} user", email=email, password="staff-pass-123", role=role)
+    users.create_staff(db, data, company_id)
+
+
+def login(client: TestClient, email: str, password: str = "staff-pass-123") -> dict[str, str]:
+    res = client.post("/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200, res.text
+    return bearer(res.json()["access_token"])
+
+
+@pytest.fixture
+def staff_login(anon_client: TestClient, db: Any) -> Callable[..., dict[str, str]]:
+    """Create a staff user and return their auth headers: staff_login("coordinator")."""
+
+    def _make(role: str, email: str | None = None, company_id: Any = None) -> dict[str, str]:
+        address = email or f"{role}@example.edu"
+        make_staff(db, role, address, company_id)
+        return login(anon_client, address)
+
+    return _make
+
+
+@pytest.fixture
+def client(anon_client: TestClient) -> TestClient:
+    """Signed-in student client: every request carries the student's token."""
+    token = signup_student(anon_client)["access_token"]
+    anon_client.headers.update(bearer(token))
+    return anon_client

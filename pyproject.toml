@@ -32,14 +32,14 @@ select = ["E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "C4", "RUF"]
 ignore = ["E501"]  # line length is handled by black
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is how pytest works
+"tests/**" = ["S101", "S105", "S106", "S107"]  # pytest asserts; fake test passwords
 "backend/routes/*.py" = ["B008"]  # FastAPI uses calls in default args by design
 
 # ---------- Type checking ----------
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["ai_engine", "backend", "eval"]
+files = ["ai_engine", "backend", "eval", "scripts"]
 
 [[tool.mypy.overrides]]
 module = ["fitz", "fitz.*", "sklearn.*", "nltk", "nltk.*"]
