@@ -1,0 +1,62 @@
+[
+  {
+    "id": "J01",
+    "title": "Backend Engineer (Java)",
+    "text": "We are hiring a Backend Engineer to build payment microservices.\nRequirements: strong Java and Spring Boot experience; must have designed REST APIs and microservices.\nRequired: PostgreSQL and SQL query optimisation.\nWe use Kafka for event streaming, Docker for packaging and AWS for hosting.\nNice to have: Kubernetes, Redis.",
+    "gold_skills": ["java", "spring boot", "rest api", "microservices", "postgresql", "sql", "kafka", "docker", "aws", "kubernetes", "redis"]
+  },
+  {
+    "id": "J02",
+    "title": "Python Backend Developer",
+    "text": "Python Backend Developer for a SaaS analytics product.\nMust have: Python with FastAPI or Django, building REST APIs.\nStrong knowledge of PostgreSQL; Redis for caching.\nYou will containerise services with Docker and write unit tests with pytest.\nBonus: Celery, AWS.",
+    "gold_skills": ["python", "fastapi", "django", "rest api", "postgresql", "redis", "docker", "unit testing", "pytest", "celery", "aws"]
+  },
+  {
+    "id": "J03",
+    "title": "Frontend Engineer (React)",
+    "text": "Frontend Engineer to own our customer dashboard.\nRequired: strong React and TypeScript; experience with Next.js.\nSolid HTML and CSS; we use Tailwind CSS.\nWrite component tests with Jest.\nPreferred: Redux, Figma handoff experience.",
+    "gold_skills": ["react", "typescript", "next.js", "html", "css", "tailwind css", "jest", "redux", "figma"]
+  },
+  {
+    "id": "J04",
+    "title": "Machine Learning Engineer",
+    "text": "Machine Learning Engineer to train and deploy models for demand forecasting and image search.\nMust have strong Python, PyTorch and deep learning fundamentals.\nExperience taking machine learning models to production: Docker, MLflow, MLOps practices.\nCloud: AWS.\nNice to have: computer vision, scikit-learn.",
+    "gold_skills": ["python", "pytorch", "deep learning", "machine learning", "docker", "mlflow", "mlops", "aws", "computer vision", "scikit-learn"]
+  },
+  {
+    "id": "J05",
+    "title": "Data Analyst",
+    "text": "Data Analyst for the growth team.\nRequired: advanced SQL and Excel.\nBuild dashboards in Power BI or Tableau.\nUse Python (pandas) for analysis and apply statistics to A/B testing.\nGood communication with business stakeholders.",
+    "gold_skills": ["sql", "excel", "power bi", "tableau", "python", "pandas", "statistics", "a/b testing"]
+  },
+  {
+    "id": "J06",
+    "title": "Data Engineer",
+    "text": "Data Engineer to build our batch and streaming pipelines.\nMust have: Python, SQL and Apache Spark.\nOrchestrate ETL with Airflow; stream events with Kafka.\nWarehouse: Snowflake with dbt models; data lands in AWS S3.\nPreferred: data warehousing design experience.",
+    "gold_skills": ["python", "sql", "apache spark", "etl", "airflow", "kafka", "snowflake", "dbt", "aws s3", "aws", "data warehousing"]
+  },
+  {
+    "id": "J07",
+    "title": "DevOps / Cloud Engineer",
+    "text": "DevOps Engineer to run our cloud platform.\nRequired: AWS, Terraform and Kubernetes in production.\nBuild CI/CD pipelines (GitHub Actions or Jenkins).\nStrong Linux and Bash scripting; Docker.\nMonitoring with Prometheus and Grafana. Helm is a plus.",
+    "gold_skills": ["aws", "terraform", "kubernetes", "ci/cd", "github actions", "jenkins", "linux", "bash", "docker", "prometheus", "grafana", "helm"]
+  },
+  {
+    "id": "J08",
+    "title": "Android Developer",
+    "text": "Android Developer for our consumer app.\nMust have: Kotlin and Android SDK; modern UI with Jetpack Compose.\nIntegrate REST APIs; use Firebase for auth and analytics.\nVersion control with Git.\nNice to have: unit testing with JUnit.",
+    "gold_skills": ["kotlin", "android", "jetpack compose", "rest api", "firebase", "git", "unit testing", "junit"]
+  },
+  {
+    "id": "J09",
+    "title": "NLP / GenAI Engineer",
+    "text": "GenAI Engineer to build LLM features.\nRequired: Python, NLP and hands-on work with LLMs.\nBuild RAG pipelines with LangChain and a vector database (FAISS, Chroma or similar).\nFine-tune models with Hugging Face; prompt engineering.\nNice to have: FastAPI for serving, Docker.",
+    "gold_skills": ["python", "nlp", "llm", "rag", "langchain", "vector database", "hugging face", "prompt engineering", "fastapi", "docker"]
+  },
+  {
+    "id": "J10",
+    "title": "Software Engineer - New Grad",
+    "text": "Software Engineer (new graduate).\nRequired: strong data structures and algorithms; proficiency in C++ or Java.\nGood understanding of OOP, DBMS and operating systems.\nFamiliar with Git.\nBonus: system design basics, competitive programming.",
+    "gold_skills": ["data structures", "algorithms", "c++", "java", "oop", "dbms", "operating systems", "git", "system design"]
+  }
+]
