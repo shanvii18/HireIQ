@@ -1,203 +1,301 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { PieChart, Pie, Cell, ResponsiveContainer, RadialBarChart, RadialBar, PolarAngleAxis } from "recharts";
-import { RESULT_STORAGE_KEY, type AnalyzeResponse, type QuestionType } from "@/lib/api";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import Panel from "@/components/mc/Panel";
+import Meter from "@/components/mc/Meter";
+import SegmentBar from "@/components/mc/SegmentBar";
+import StatusTag from "@/components/mc/StatusTag";
+import { Arrow, ButtonLink } from "@/components/mc/Button";
+import type { AnalyzeResponse } from "@/lib/api";
+import {
+  clampScore,
+  filterQuestions,
+  parseReport,
+  questionCounts,
+  RESULT_STORAGE_KEY,
+  scoreBand,
+  scoreBreakdown,
+  SHORTLIST_LINE,
+  SKILL_WEIGHT,
+  skillCoverage,
+  TEXT_WEIGHT,
+  type QuestionFilter,
+  type StoredReport,
+} from "@/lib/report";
+import { cn } from "@/lib/utils";
 
-type Filter = "All" | QuestionType;
-const FILTERS: Filter[] = ["All", "Technical", "Project-based", "Skill-gap"];
+const FILTERS: QuestionFilter[] = ["All", "Technical", "Project-based", "Skill-gap", "General"];
 
-// Tailwind only generates classes it can see in the source, so colours must be
-// written out in full (a template like `text-${color}-400` would never render).
 const SWOT = [
-  { key: "strengths", label: "Strengths", color: "text-green-400" },
-  { key: "weaknesses", label: "Weaknesses", color: "text-red-400" },
-  { key: "opportunities", label: "Opportunities", color: "text-blue-400" },
-  { key: "threats", label: "Threats", color: "text-yellow-400" },
+  { key: "strengths", letter: "S", label: "Strengths" },
+  { key: "weaknesses", letter: "W", label: "Weaknesses" },
+  { key: "opportunities", letter: "O", label: "Opportunities" },
+  { key: "threats", letter: "T", label: "Threats" },
 ] as const;
 
-function loadResult(): AnalyzeResponse | null {
-  try {
-    const stored = localStorage.getItem(RESULT_STORAGE_KEY);
-    return stored ? (JSON.parse(stored) as AnalyzeResponse) : null;
-  } catch {
-    return null;
-  }
+const dateFormat = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "Asia/Kolkata",
+});
+
+// localStorage is an external store: useSyncExternalStore reads it without a
+// setState-in-effect, returns `undefined` during server render, and stays in
+// sync if another tab runs a new analysis.
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
 }
+const readStored = () => localStorage.getItem(RESULT_STORAGE_KEY);
+const readOnServer = () => undefined;
 
 export default function ResultPage() {
-  const [data, setData] = useState<AnalyzeResponse | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [selectedType, setSelectedType] = useState<Filter>("All");
+  const raw = useSyncExternalStore(subscribe, readStored, readOnServer);
+  const report = useMemo(() => (raw === undefined ? undefined : parseReport(raw)), [raw]);
 
-  useEffect(() => {
-    // localStorage only exists in the browser, so read it after mount.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setData(loadResult());
-    setLoaded(true);
-  }, []);
-
-  if (!loaded) {
-    return <div className="min-h-screen flex items-center justify-center text-white">Loading...</div>;
+  if (report === undefined) {
+    return <p className="label mx-auto max-w-7xl px-6 py-16">Loading report…</p>;
   }
-
-  if (!data) {
+  if (report === null) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-white">
-        <p>No analysis found yet.</p>
-        <Link href="/analyze/manual" className="rounded-xl bg-purple-600 px-5 py-2">
-          Analyze a resume
-        </Link>
-      </div>
+      <main className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-24 sm:px-6">
+        <p className="label">No report</p>
+        <h1 className="display text-6xl">Nothing analysed yet</h1>
+        <ButtonLink href="/analyze/manual">
+          Run an analysis <Arrow />
+        </ButtonLink>
+      </main>
     );
   }
+  return <Report report={report} />;
+}
 
-  const questions = data.questions ?? [];
-  const filteredQuestions = selectedType === "All" ? questions : questions.filter((q) => q.type === selectedType);
-
-  const pieData = [
-    { name: "Matched", value: data.matched_skills?.length ?? 0 },
-    { name: "Missing", value: data.missing_skills?.length ?? 0 },
-  ];
-  const atsData = [{ name: "ATS", value: data.ats_score ?? 0, fill: "#6366F1" }];
+function Report({ report }: { report: StoredReport }) {
+  const data = report.result;
+  const band = scoreBand(data.ats_score);
+  const parts = scoreBreakdown(data);
+  const coverage = skillCoverage(data);
+  const aiDown = data.llm_used === "none";
 
   return (
-    <main className="min-h-screen bg-[#020617] text-white px-6 py-10 relative overflow-hidden">
-      {/* Glow BG */}
-      <div className="pointer-events-none absolute top-0 left-0 w-96 h-96 bg-purple-500/20 blur-3xl rounded-full" />
-      <div className="pointer-events-none absolute bottom-0 right-0 w-96 h-96 bg-cyan-500/20 blur-3xl rounded-full" />
-
-      <h1 className="text-4xl font-bold mb-4 text-center">Your AI Analysis Report</h1>
-      {data.summary && <p className="mx-auto mb-10 max-w-3xl text-center text-slate-300">{data.summary}</p>}
-
-      {/* TOP SECTION */}
-      <div className="grid md:grid-cols-2 gap-10 mb-16">
-        {/* ATS SEMICIRCLE */}
-        <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 flex flex-col items-center">
-          <p className="text-slate-400 mb-4">ATS Score</p>
-          <div className="w-full h-64">
-            <ResponsiveContainer>
-              <RadialBarChart cx="50%" cy="100%" innerRadius="80%" outerRadius="100%" startAngle={180} endAngle={0} data={atsData}>
-                {/* Fix the scale at 0-100 so the arc length matches the score. */}
-                <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-                <RadialBar dataKey="value" cornerRadius={10} fill="#6366F1" background />
-              </RadialBarChart>
-            </ResponsiveContainer>
-          </div>
-          <h2 className="text-5xl font-bold -mt-10">{data.ats_score}</h2>
-          <p className="mt-2 text-xs text-slate-400">
-            Skill match {data.skill_match_percent}% · Text similarity {data.cosine_score}%
+    <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="min-w-0">
+          <p className="label truncate">
+            Report <span className="px-1.5 text-faint">/</span>
+            <span className="text-ink normal-case tracking-normal">{report.fileName}</span>
+            <span className="px-1.5 text-faint">/</span>
+            <span className="num">{dateFormat.format(new Date(report.analyzedAt))} IST</span>
           </p>
+          <h1 className="display mt-4 text-[clamp(2.75rem,6vw,5rem)]">Analysis report</h1>
         </div>
+        <ButtonLink href="/analyze/manual" variant="ghost">
+          New analysis <Arrow />
+        </ButtonLink>
+      </div>
 
-        {/* PIE */}
-        <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8">
-          <p className="text-slate-400 mb-4">Skill Distribution</p>
-          <div className="w-full h-64">
-            <ResponsiveContainer>
-              <PieChart>
-                <Pie data={pieData} dataKey="value" outerRadius={100} innerRadius={60}>
-                  <Cell fill="#22D3EE" />
-                  <Cell fill="#EC4899" />
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
+      {aiDown && (
+        <p role="status" className="mt-6 border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
+          The AI layer was unavailable, so SWOT, advice and questions are placeholders. The scores below do not use AI
+          and are complete.
+        </p>
+      )}
+
+      {/* Row 1: the headline number and how it was computed */}
+      <div className="mt-10 grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+        <Panel index="01" title="ATS score" aside={<StatusTag tone={band.tone}>{band.label}</StatusTag>}>
+          <div className="flex items-end gap-3">
+            <span className="num text-[clamp(5.5rem,14vw,10rem)] font-semibold leading-[0.8] tracking-tighter text-ink">
+              {Math.trunc(clampScore(data.ats_score))}
+              <span className="text-[0.4em] text-dim">.{clampScore(data.ats_score).toFixed(1).split(".")[1]}</span>
+            </span>
+            <span className="num mb-2 text-xl text-faint">/100</span>
           </div>
-          <div className="flex justify-center gap-6 text-xs text-slate-300">
-            <span className="text-cyan-400">● Matched {pieData[0].value}</span>
-            <span className="text-pink-400">● Missing {pieData[1].value}</span>
+          <p className="mt-5 text-sm text-dim">{band.note}</p>
+          <div className="mt-8">
+            <Meter
+              label="Score on 0-100"
+              value={data.ats_score}
+              marker={{ at: SHORTLIST_LINE, label: `shortlist ${SHORTLIST_LINE}` }}
+              ticks
+              size="lg"
+            />
           </div>
-        </div>
+        </Panel>
+
+        <Panel index="02" title="How it was built" aside="no AI involved">
+          <div className="space-y-6">
+            <Meter label="Skill match" hint={`× ${SKILL_WEIGHT}`} value={data.skill_match_percent} />
+            <Meter label="Text similarity" hint={`× ${TEXT_WEIGHT}`} value={data.cosine_score} />
+          </div>
+          <div className="num mt-8 border-t border-line pt-5 text-sm">
+            {parts.usesSkills ? (
+              <table className="w-full">
+                <tbody className="[&_td]:py-1">
+                  <tr>
+                    <td className="text-dim">{SKILL_WEIGHT} × {data.skill_match_percent.toFixed(1)}</td>
+                    <td className="text-right text-ink">{parts.skillPart.toFixed(1)}</td>
+                  </tr>
+                  <tr>
+                    <td className="text-dim">{TEXT_WEIGHT} × {data.cosine_score.toFixed(1)}</td>
+                    <td className="text-right text-ink">+ {parts.textPart.toFixed(1)}</td>
+                  </tr>
+                  <tr className="border-t border-line-strong">
+                    <td className="pt-2 text-ink">ATS score</td>
+                    <td className="pt-2 text-right text-accent">= {parts.total.toFixed(1)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <p className="font-sans text-dim">
+                The job description named no skills HireIQ recognises, so the score is text similarity alone (
+                <span className="num text-ink">{parts.total.toFixed(1)}</span>).
+              </p>
+            )}
+          </div>
+        </Panel>
       </div>
 
-      {/* SKILLS */}
-      <div className="grid md:grid-cols-2 gap-8 mb-12">
-        <div className="bg-white/5 border border-white/10 rounded-3xl p-6">
-          <h2 className="text-green-400 mb-4 font-semibold">Matched Skills</h2>
-          {data.matched_skills.map((s) => (
-            <div key={s} className="bg-green-500/10 px-3 py-1 rounded-lg text-sm mb-2">
-              {s}
-            </div>
+      {/* Row 2: skills */}
+      <Panel
+        index="03"
+        title="Skill coverage"
+        aside={<span className="num">{coverage.matched}/{coverage.total} found</span>}
+        className="mt-4"
+      >
+        <SegmentBar
+          segments={[
+            { label: "Matched", value: coverage.matched, fill: "bg-accent", ink: "text-accent-ink" },
+            { label: "Missing", value: coverage.missing, fill: "bg-bad", ink: "text-accent-ink" },
+          ]}
+        />
+        <div className="mt-8 grid gap-8 md:grid-cols-2">
+          <SkillList title="Matched" skills={data.matched_skills} tone="good" empty="None of the JD's skills were found." />
+          <SkillList title="Missing" skills={data.missing_skills} tone="bad" empty="Nothing missing. Every skill the JD names is on your resume." />
+        </div>
+        <p className="mt-6 text-xs text-faint">
+          Coverage counts skills. Skill match ({data.skill_match_percent.toFixed(1)}) weighs them: skills on a
+          must-have line count double, so the two can differ.
+        </p>
+      </Panel>
+
+      {/* Row 3: SWOT */}
+      <Panel index="04" title="SWOT" aside={`AI · ${data.llm_used}`} className="mt-4" bodyClassName="p-0">
+        <div className="grid gap-px bg-line sm:grid-cols-2">
+          {SWOT.map(({ key, letter, label }) => (
+            <SwotCell key={key} letter={letter} label={label} items={data[key]} />
           ))}
         </div>
-        <div className="bg-white/5 border border-white/10 rounded-3xl p-6">
-          <h2 className="text-red-400 mb-4 font-semibold">Missing Skills</h2>
-          {data.missing_skills.map((s) => (
-            <div key={s} className="bg-red-500/10 px-3 py-1 rounded-lg text-sm mb-2">
-              {s}
-            </div>
-          ))}
-        </div>
-      </div>
+      </Panel>
 
-      {/* SWOT */}
-      <div className="grid md:grid-cols-2 gap-6 mb-12">
-        {SWOT.map(({ key, label, color }) => {
-          const items = data[key] ?? [];
-          return (
-            <div key={key} className="bg-white/5 rounded-3xl p-6 border border-white/10">
-              <h3 className={`${color} mb-3 font-semibold`}>{label}</h3>
-              {items.length > 0 ? (
-                <ul className="list-disc space-y-1 pl-5">
-                  {items.map((item, i) => (
-                    <li key={i} className="text-sm">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-slate-400">No data</p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* QUESTIONS */}
-      <div className="bg-white/5 border border-white/10 rounded-3xl p-6 mb-12">
-        <h2 className="mb-4 font-semibold">Interview Questions</h2>
-
-        <div className="flex flex-wrap gap-3 mb-6">
-          {FILTERS.map((type) => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => setSelectedType(type)}
-              className={`px-4 py-2 rounded-full text-sm transition-all duration-300 ${
-                selectedType === type
-                  ? "bg-purple-500 text-white scale-105 shadow-lg shadow-purple-500/30"
-                  : "bg-white/5 text-slate-300 hover:bg-purple-500/20 hover:scale-105"
-              }`}
-            >
-              {type}
-            </button>
-          ))}
-        </div>
-
-        <div className="max-h-64 overflow-y-auto space-y-3">
-          {filteredQuestions.length > 0 ? (
-            filteredQuestions.map((q, i) => (
-              <div key={i} className="bg-white/5 p-3 rounded-xl">
-                <p className="text-sm text-slate-100">{q.question}</p>
-                <span className="text-xs text-slate-400">
-                  {q.type}
-                  {q.level ? ` · ${q.level}` : ""}
-                </span>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-slate-400">No questions available</p>
-          )}
-        </div>
-      </div>
-
-      {/* ADVICE */}
-      <div className="bg-white/5 border border-white/10 rounded-3xl p-6">
-        <h2 className="mb-3 font-semibold">Career Advice</h2>
-        <p className="text-slate-300">{data.advice || "No advice available"}</p>
-        <p className="mt-4 text-xs text-slate-500">AI provider: {data.llm_used}</p>
+      {/* Row 4: questions + advice */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+        <Questions data={data} />
+        <Panel index="06" title="Summary & advice" aside={`AI · ${data.llm_used}`}>
+          {data.summary && <p className="text-[15px] leading-relaxed text-ink">{data.summary}</p>}
+          <div className={cn(data.summary && "mt-6 border-t border-line pt-5")}>
+            <p className="label mb-2">Next move</p>
+            <p className="text-sm leading-relaxed text-dim">{data.advice || "No advice returned."}</p>
+          </div>
+        </Panel>
       </div>
     </main>
+  );
+}
+
+function SkillList({ title, skills, tone, empty }: { title: string; skills: string[]; tone: "good" | "bad"; empty: string }) {
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <StatusTag tone={tone}>{title}</StatusTag>
+        <span className="num text-xs text-dim">{skills.length}</span>
+      </div>
+      {skills.length ? (
+        <ul className="divide-y divide-line border-y border-line">
+          {skills.map((s, i) => (
+            <li key={s} className="flex items-center gap-4 py-2 text-sm">
+              <span className="num w-6 text-xs text-faint">{String(i + 1).padStart(2, "0")}</span>
+              <span className="text-ink">{s}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-dim">{empty}</p>
+      )}
+    </div>
+  );
+}
+
+function SwotCell({ letter, label, items }: { letter: string; label: string; items: string[] }) {
+  return (
+    <div className="bg-panel p-5 sm:p-6">
+      <div className="flex items-baseline gap-3">
+        <span aria-hidden className="display text-5xl text-line-strong">{letter}</span>
+        <h3 className="label text-ink">{label}</h3>
+      </div>
+      {items.length ? (
+        <ul className="mt-4 space-y-2">
+          {items.map((item, i) => (
+            <li key={i} className="flex gap-3 text-sm leading-relaxed text-dim">
+              <span aria-hidden className="text-faint">—</span>
+              {item}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-faint">Nothing returned.</p>
+      )}
+    </div>
+  );
+}
+
+function Questions({ data }: { data: AnalyzeResponse }) {
+  const [filter, setFilter] = useState<QuestionFilter>("All");
+  const counts = questionCounts(data.questions);
+  const shown = filterQuestions(data.questions, filter);
+  const tabs = FILTERS.filter((f) => f === "All" || counts[f] > 0);
+
+  return (
+    <Panel index="05" title="Interview questions" aside={<span className="num">{data.questions.length} total</span>}>
+      <div role="tablist" aria-label="Question type" className="flex flex-wrap gap-1.5">
+        {tabs.map((f) => (
+          <button
+            key={f}
+            type="button"
+            role="tab"
+            aria-selected={filter === f}
+            onClick={() => setFilter(f)}
+            className={cn(
+              "border px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors",
+              filter === f ? "border-accent bg-accent text-accent-ink" : "border-line-strong text-dim hover:text-ink",
+            )}
+          >
+            {f} <span className="num opacity-70">{counts[f]}</span>
+          </button>
+        ))}
+      </div>
+      {shown.length ? (
+        <ol className="mt-5 divide-y divide-line border-y border-line">
+          {shown.map((q, i) => (
+            <li key={`${q.type}-${i}`} className="grid grid-cols-[2.5rem_1fr] gap-2 py-3.5">
+              <span className="num pt-0.5 text-xs text-accent">Q{String(i + 1).padStart(2, "0")}</span>
+              <div>
+                <p className="text-sm leading-relaxed text-ink">{q.question}</p>
+                <p className="label mt-1.5">
+                  {q.type}
+                  {q.level && <span className="text-faint"> · {q.level}</span>}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-5 text-sm text-dim">No questions returned.</p>
+      )}
+    </Panel>
   );
 }

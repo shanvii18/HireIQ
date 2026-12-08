@@ -43,7 +43,7 @@ export class ApiError extends Error {
 }
 
 /** Turn FastAPI error bodies ({detail: string} or {detail: [{msg}]}) into one message. */
-function errorMessage(body: unknown, status: number): string {
+export function errorMessage(body: unknown, status: number): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
@@ -72,4 +72,17 @@ export async function analyzeResume(file: File, jdText: string): Promise<Analyze
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(errorMessage(body, res.status), res.status);
   return body as AnalyzeResponse;
+}
+
+/** True if the backend answers GET /health within `timeoutMs`. Used by the top status bar. */
+export async function checkHealth(timeoutMs = 4000): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

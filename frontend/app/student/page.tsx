@@ -1,82 +1,78 @@
-"use client";
+import Link from "next/link";
+import { Arrow } from "@/components/mc/Button";
+import { cn } from "@/lib/utils";
 
-import { useRouter } from "next/navigation";
+const OPTIONS = [
+  {
+    code: "A",
+    title: "Against a job description",
+    body: "Upload your resume, paste any JD. Get your score, matched and missing skills, a SWOT and interview questions.",
+    input: "PDF resume + JD text",
+    href: "/analyze/manual",
+  },
+  {
+    code: "B",
+    title: "By company and role",
+    body: "Pick a company visiting campus, choose one or more of its roles, upload once and compare across all of them.",
+    input: "PDF resume + company roles",
+    href: null,
+  },
+] as const;
 
 export default function StudentPage() {
-  const router = useRouter();
-
   return (
-    <main className="min-h-screen bg-[#020617] text-white flex items-center justify-center px-6">
+    <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+      <p className="label">
+        Mode <span className="text-accent">01</span>
+        <span className="px-1.5 text-faint">/</span>Student
+      </p>
+      <h1 className="display mt-5 text-[clamp(3rem,8vw,6.5rem)]">What are you
+        <br />
+        matching against?
+      </h1>
 
-      <div className="w-full max-w-5xl text-center">
-
-        <h1 className="text-4xl font-bold mb-4">
-          Choose Analysis Type
-        </h1>
-
-        <p className="text-slate-400 mb-10">
-          How do you want HireIQ to analyze your profile?
-        </p>
-
-
-        <div className="grid md:grid-cols-2 gap-8">
-
-          {/* MANUAL */}
-          <div
-            onClick={() => router.push("/analyze/manual")}
-            className="
-              cursor-pointer
-              rounded-3xl
-              border border-white/10
-              bg-white/5
-              p-10
-              backdrop-blur-xl
-              hover:scale-105
-              hover:bg-white/10
-              transition
-            "
-          >
-            <h2 className="text-2xl font-semibold mb-3">
-              📄 Manual Analysis
-            </h2>
-
-            <p className="text-slate-400">
-              Paste your resume and job description manually
-              for precise matching.
-            </p>
-          </div>
-
-
-          {/* SMART */}
-          <div
-            aria-disabled="true"
-            className="
-              rounded-3xl
-              border border-white/10
-              bg-white/5
-              p-10
-              backdrop-blur-xl
-              opacity-40
-              cursor-not-allowed
-            "
-          >
-            <h2 className="text-2xl font-semibold mb-3">
-              🏢 Smart Analysis
-            </h2>
-
-            <p className="text-slate-400">
-              Select company and role. AI auto-generates job requirements.
-            </p>
-
-            <p className="mt-4 text-xs text-purple-400">
-              Coming Soon
-            </p>
-          </div>
-
-        </div>
-
+      <div className="mt-14 grid gap-4 md:grid-cols-2">
+        {OPTIONS.map((o) => {
+          const content = (
+            <>
+              <div className="flex items-start justify-between">
+                <span className="display text-8xl text-line-strong transition-colors group-hover:text-accent">{o.code}</span>
+                {!o.href && (
+                  <span className="border border-line-strong px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.12em] text-dim">
+                    Needs coordinator data
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-8 text-2xl font-semibold tracking-tight">{o.title}</h2>
+              <p className="mt-3 max-w-md text-sm leading-relaxed text-dim">{o.body}</p>
+              <div className="mt-auto flex items-center justify-between border-t border-line pt-5">
+                <span className="label">{o.input}</span>
+                {o.href ? (
+                  <span className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+                    Start <Arrow />
+                  </span>
+                ) : (
+                  <span className="font-mono text-xs uppercase tracking-[0.14em] text-faint">Coming soon</span>
+                )}
+              </div>
+            </>
+          );
+          const frame = "group flex min-h-80 flex-col border border-line bg-panel/85 p-7";
+          return o.href ? (
+            <Link key={o.code} href={o.href} className={cn(frame, "transition-colors hover:border-accent hover:bg-raised")}>
+              {content}
+            </Link>
+          ) : (
+            <div key={o.code} className={cn(frame, "opacity-70")} aria-disabled>
+              {content}
+            </div>
+          );
+        })}
       </div>
 
+      <p className="mt-6 text-sm text-faint">
+        Option B opens once placement coordinators can add companies and their roles.
+      </p>
     </main>
   );
 }

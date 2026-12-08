@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/shanvii18/HireIQ/actions/workflows/ci.yml/badge.svg)
 
-AI resume analyser: upload a PDF resume and a job description, get a match score, skill gaps, a SWOT-style review and tailored interview questions.
+Campus placement console with three modes: **students** check their resume against a job description, **recruiters** rank a batch (in build) and **placement coordinators** manage visiting companies (in build). Today the student flow is live: upload a PDF resume and a JD, get a match score with its arithmetic, skill gaps, a SWOT-style review and tailored interview questions.
 
 > **Status:** in active development. Live link, screenshots and measured results will be added once the deployment and evaluation phases are done. No accuracy or speed numbers are claimed until a script in this repo measures them.
 
@@ -13,7 +13,13 @@ AI resume analyser: upload a PDF resume and a job description, get a match score
 - Scoring: 60% weighted skill match + 40% TF-IDF cosine similarity (scikit-learn)
 - LLM insights and interview questions, with automatic fallback across providers (Groq → Gemini, both free tiers)
 - Typed API contract (Pydantic) shared by both endpoints; interactive docs at `/docs`
-- Next.js + TypeScript frontend with charts (Recharts)
+- "Mission Control" frontend (Next.js + TypeScript): dark, data-dense design system with a live API status bar; the report shows how the score was computed, skill coverage, SWOT and filterable interview questions
+
+## Design
+
+The UI follows one small design system ("Mission Control"): near-black surfaces, one lime accent, condensed display type (Archivo) and monospace numbers (JetBrains Mono) on a thin grid. All tokens live in [frontend/app/globals.css](frontend/app/globals.css); components in [frontend/components/mc/](frontend/components/mc/).
+
+Screenshots will be added with the deployment.
 
 ## Tech stack
 
@@ -22,8 +28,8 @@ AI resume analyser: upload a PDF resume and a job description, get a match score
 | Backend | Python 3.11, FastAPI, Pydantic, Uvicorn |
 | NLP / ML | scikit-learn (TF-IDF), NLTK (WordNet lemmatiser) |
 | LLM | Groq (`openai/gpt-oss-120b`), Google Gemini (`gemini-2.5-flash`); OpenAI optional |
-| Frontend | Next.js 16, React 19, TypeScript (strict), Tailwind CSS 4, Recharts |
-| Testing | pytest, pytest-cov, FastAPI TestClient (LLM calls are faked, so tests are free and offline) |
+| Frontend | Next.js 16, React 19, TypeScript (strict), Tailwind CSS 4 (design tokens), lucide icons |
+| Testing | pytest, pytest-cov, FastAPI TestClient (LLM calls are faked, so tests are free and offline); Vitest for frontend logic |
 | Quality | ruff, black, mypy (strict), ESLint, TypeScript strict |
 | DevOps | Docker (multi-stage), docker compose, GitHub Actions CI |
 
@@ -49,7 +55,7 @@ flowchart LR
 ```
 ai_engine/      parser, preprocessing, scorer, prompts, llm_providers, llm_router
 backend/        main (app, CORS, error handler), config, schemas, routes/, services/
-frontend/       Next.js app (app/, components/, lib/api.ts)
+frontend/       Next.js app: app/ (pages), components/mc/ (design system), lib/ (API client, report logic, validation + tests)
 tests/          pytest suite
 eval/           metrics + evaluation script
 data/eval/      labelled evaluation dataset
@@ -100,7 +106,7 @@ Both images run as non-root users. The API image has a `/health` check and the f
 python -m pytest --cov      # backend: unit + API tests, no network needed
 python -m eval.run_eval     # regenerate results/eval_matching.md
 ruff check .; black --check .; mypy   # lint, format, strict types
-cd frontend; npx tsc --noEmit; npm run lint; npm run build
+cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 ```
 
 ## API
@@ -115,8 +121,8 @@ Errors: `400` unreadable/non-PDF file, `413` file too large, `422` invalid input
 
 ## Known limitations (next phases)
 
-- TF-IDF is fitted on just two documents; Phase 4 adds embeddings and hybrid search.
-- No database, auth or deployment yet.
+- TF-IDF is fitted on just two documents; a later phase adds embeddings and hybrid search.
+- No database, auth or deployment yet: recruiter and coordinator modes are shown as "in build" until then.
 
 ## Results
 

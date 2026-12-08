@@ -97,3 +97,41 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **What:** precision/recall/F1, P@k, nDCG@k and MRR implemented from their formulas in `eval/metrics.py`.
 - **Why:** each formula can be explained in an interview; tests compare against values computed on paper.
 - **Trade-off:** slightly more code than importing scikit-learn's `ndcg_score`, but no hidden conventions.
+
+## Phase 4 — Mission Control design system
+
+### 19. Design tokens in one place (Tailwind v4 `@theme`)
+- **What:** every colour, font and animation is a CSS variable in `frontend/app/globals.css`, exposed to Tailwind (`bg-panel`, `text-dim`, `border-line`, `text-accent`).
+- **Why:** pages never hard-code hex values, so the whole look can change from one file, and colours stay consistent.
+- **Trade-off:** a new token needs a CSS edit, not just a class name, but that is the point: fewer one-off colours.
+
+### 20. A dark "console" look instead of glassmorphism
+- **What:** near-black surfaces, hairline borders, one lime accent (`#C6FF3D`), condensed uppercase headlines and monospace numbers. Removed the purple/cyan gradients, glass cards and glow blobs.
+- **Why:** the product is about numbers (scores, ranks, counts), so the UI is designed like an instrument panel; it also avoids the generic "AI template" look.
+- **Trade-off:** dark-only for now; a light theme would need its own token set.
+
+### 21. Meters and a segmented bar instead of a gauge and a pie
+- **What:** the ATS score is a large number plus a 0–100 meter with the shortlist line (50) marked; matched vs missing skills is one segmented bar with a legend.
+- **Why:** a single ratio reads faster and more exactly on a straight scale than on an arc, and a 2-slice pie says nothing a count can't. The matched/missing colour pair (lime vs red) was checked with a colour-blind-safety script (deutan ΔE 23.5) and every status also has an icon and a text label, never colour alone.
+- **Trade-off:** less "flashy" than gauges; richer charts come with the deep report in Student mode.
+
+### 22. Show the arithmetic behind the score
+- **What:** the report shows `0.6 × skill match + 0.4 × text similarity = ATS`, using the real numbers from the response (`lib/report.ts scoreBreakdown`, unit-tested).
+- **Why:** an explainable score builds trust and is easy to defend in an interview; it also makes it obvious that the score does not depend on the LLM.
+- **Trade-off:** the frontend repeats the backend weights; a test pins them, and a later phase can return the breakdown from the API instead.
+
+### 23. Honest UI states
+- **What:** features that don't exist yet are labelled "in build" / "coming soon"; the upload screen shows elapsed seconds instead of a fake progress bar; if every LLM fails, the report says so and keeps the (non-AI) scores.
+- **Why:** the rule "never invent numbers" applies to the UI too.
+- **Trade-off:** the landing page shows unfinished modes, which is fine for a project in progress.
+
+### 24. Fewer dependencies, plus Vitest for frontend logic
+- **What:** removed framer-motion, recharts, shadcn, base-ui, cva and tw-animate (CSS transitions and plain HTML bars cover the need). Added Vitest for the pure logic in `lib/` (score bands, breakdown, coverage, validation, stored-report parsing, API error messages). Upgraded Next.js 16.2 → 16.5.1 to clear a critical security advisory; `npm audit` reports 0 vulnerabilities.
+- **Why:** less code to ship and explain; logic that decides what users see is tested like backend code.
+- **Trade-off:** no component (DOM) tests yet; the screens were checked by rendering them in a headless browser at desktop and phone widths.
+
+### 25. Report stored with a version-checked wrapper
+- **What:** the upload screen saves `{result, fileName, analyzedAt}` to localStorage; the report reads it with `useSyncExternalStore` and `parseReport`, which rejects corrupt or old-format data.
+- **Why:** no setState-inside-effect workaround, correct server rendering, and an old saved result can't crash the page.
+- **Trade-off:** the report lives only in this browser; saved history comes with the database phase.
+
