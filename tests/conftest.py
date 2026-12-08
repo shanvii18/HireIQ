@@ -37,7 +37,11 @@ class RoutingFakeProvider(FakeProvider):
         if "interview questions" in user:
             return {
                 "questions": [
-                    {"question": "Explain a Python decorator.", "type": "technical", "level": "Easy"},
+                    {
+                        "question": "Explain a Python decorator.",
+                        "type": "technical",
+                        "level": "Easy",
+                    },
                     "Describe your ML project.",
                 ]
             }

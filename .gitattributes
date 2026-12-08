@@ -1,0 +1,6 @@
+# Normalise line endings in the repo to LF; Git converts on checkout as needed.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary

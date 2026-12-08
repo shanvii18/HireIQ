@@ -4,8 +4,43 @@ version = "0.2.0"
 description = "Resume vs job-description matching with AI insights"
 requires-python = ">=3.11"
 
+# ---------- Tests ----------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["ai_engine", "backend"]
+
+# ---------- Formatting ----------
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+# ---------- Linting ----------
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["frontend", ".venv*"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, B bugbear, UP pyupgrade,
+# N naming, S bandit (security), SIM simplify, C4 comprehensions, RUF ruff-specific
+select = ["E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "C4", "RUF"]
+ignore = ["E501"]  # line length is handled by black
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest works
+"backend/routes/*.py" = ["B008"]  # FastAPI uses calls in default args by design
+
+# ---------- Type checking ----------
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["ai_engine", "backend"]
+
+[[tool.mypy.overrides]]
+module = ["fitz", "fitz.*", "sklearn.*", "nltk", "nltk.*"]
+ignore_missing_imports = true

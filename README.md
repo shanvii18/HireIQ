@@ -1,5 +1,7 @@
 # HireIQ
 
+![CI](https://github.com/shanvii18/HireIQ/actions/workflows/ci.yml/badge.svg)
+
 AI resume analyser: upload a PDF resume and a job description, get a match score, skill gaps, a SWOT-style review and tailored interview questions.
 
 > **Status:** in active development. Live link, screenshots and measured results will be added once the deployment and evaluation phases are done. No accuracy or speed numbers are claimed until a script in this repo measures them.
@@ -20,7 +22,9 @@ AI resume analyser: upload a PDF resume and a job description, get a match score
 | NLP / ML | scikit-learn (TF-IDF), NLTK (WordNet lemmatiser) |
 | LLM | Groq (`openai/gpt-oss-120b`), Google Gemini (`gemini-2.5-flash`); OpenAI optional |
 | Frontend | Next.js 16, React 19, TypeScript (strict), Tailwind CSS 4, Recharts |
-| Testing | pytest, FastAPI TestClient (LLM calls are faked, so tests are free and offline) |
+| Testing | pytest, pytest-cov, FastAPI TestClient (LLM calls are faked, so tests are free and offline) |
+| Quality | ruff, black, mypy (strict), ESLint, TypeScript strict |
+| DevOps | Docker (multi-stage), docker compose, GitHub Actions CI |
 
 ## Architecture
 
@@ -46,6 +50,7 @@ ai_engine/      parser, preprocessing, scorer, prompts, llm_providers, llm_route
 backend/        main (app, CORS, error handler), config, schemas, routes/, services/
 frontend/       Next.js app (app/, components/, lib/api.ts)
 tests/          pytest suite
+.github/        CI workflow
 docs/           DECISIONS.md (design decisions)
 ```
 
@@ -74,10 +79,22 @@ npm run dev
 
 App: http://localhost:3000
 
+## Run with Docker
+
+```powershell
+Copy-Item .env.example .env      # add your keys
+docker compose up --build
+```
+
+Frontend: http://localhost:3000 · API docs: http://localhost:8000/docs
+
+Both images run as non-root users. The API image has a `/health` check and the frontend uses Next.js standalone output.
+
 ## Test
 
 ```powershell
-python -m pytest            # backend: unit + API tests, no network needed
+python -m pytest --cov      # backend: unit + API tests, no network needed
+ruff check .; black --check .; mypy   # lint, format, strict types
 cd frontend; npx tsc --noEmit; npm run lint; npm run build
 ```
 

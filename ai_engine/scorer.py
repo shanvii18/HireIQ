@@ -55,9 +55,10 @@ def get_cosine_similarity(resume_text: str, jd_text: str) -> float:
     """TF-IDF cosine similarity between resume and JD, 0-100."""
     if not resume_text.strip() or not jd_text.strip():
         return 0.0
-    vectors = TfidfVectorizer(token_pattern=r"(?u)\b\w[\w.+#]*").fit_transform(
-        [resume_text, jd_text]
-    )
+    # A word starts with a letter/digit and may contain . + # (keeps "c++", "node.js").
+    # Ruff S106 false positive: "token" means a word token here, not a secret.
+    vectorizer = TfidfVectorizer(token_pattern=r"(?u)\b\w[\w.+#]*")  # noqa: S106
+    vectors = vectorizer.fit_transform([resume_text, jd_text])
     score = float(cosine_similarity(vectors[0], vectors[1])[0][0])
     return round(score * 100, 2)
 

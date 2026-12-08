@@ -1,6 +1,14 @@
+from types import SimpleNamespace
+
 import pytest
 
-from ai_engine.llm_providers import GroqProvider, LLMError, parse_json_object
+from ai_engine.llm_providers import (
+    GeminiProvider,
+    GroqProvider,
+    LLMError,
+    OpenAIProvider,
+    parse_json_object,
+)
 from ai_engine.llm_router import LLMRouter, providers_from_env
 from backend.services.analyzer_service import normalize_questions
 from tests.conftest import FakeProvider
@@ -64,7 +72,14 @@ def test_missing_key_raises_llm_error_not_crash(monkeypatch: pytest.MonkeyPatch)
 
 def test_normalize_mixed_shapes() -> None:
     qs = normalize_questions(
-        {"questions": ["Plain?", {"text": "Dict?", "category": "Project", "level": "Hard"}, {"x": 1}, ""]}
+        {
+            "questions": [
+                "Plain?",
+                {"text": "Dict?", "category": "Project", "level": "Hard"},
+                {"x": 1},
+                "",
+            ]
+        }
     )
     assert [(q.question, q.type, q.level) for q in qs] == [
         ("Plain?", "General", None),
@@ -80,3 +95,68 @@ def test_normalize_grouped_dict() -> None:
 def test_normalize_garbage() -> None:
     assert normalize_questions({"questions": 42}) == []
     assert normalize_questions({}) == []
+
+
+# ---- Providers with a fake SDK client (no network) ----
+
+
+class _FakeChatClient:
+    """Mimics the OpenAI-style SDK shape used by Groq and OpenAI clients."""
+
+    def __init__(self, content: str | None = None, error: Exception | None = None) -> None:
+        self.content = content
+        self.error = error
+        self.kwargs: dict[str, object] = {}
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs: object) -> SimpleNamespace:
+        self.kwargs = kwargs
+        if self.error:
+            raise self.error
+        message = SimpleNamespace(content=self.content)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+@pytest.mark.parametrize("provider_cls", [GroqProvider, OpenAIProvider])
+def test_chat_provider_success(provider_cls: type, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GROQ_MODEL", "test-model")
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+    provider = provider_cls()
+    provider._client = _FakeChatClient(content='{"ok": true}')
+    assert provider.complete_json("sys", "user") == {"ok": True}
+    assert provider._client.kwargs["model"] == "test-model"
+    assert provider._client.kwargs["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.parametrize("provider_cls", [GroqProvider, OpenAIProvider])
+def test_chat_provider_wraps_sdk_errors(provider_cls: type) -> None:
+    provider = provider_cls()
+    provider._client = _FakeChatClient(error=TimeoutError("slow"))
+    with pytest.raises(LLMError, match="request failed: TimeoutError"):
+        provider.complete_json("sys", "user")
+
+
+def test_gemini_provider_success_and_error() -> None:
+    calls: dict[str, object] = {}
+
+    def generate_content(**kwargs: object) -> SimpleNamespace:
+        calls.update(kwargs)
+        return SimpleNamespace(text='{"ok": 1}')
+
+    provider = GeminiProvider()
+    provider._client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    assert provider.complete_json("sys", "user") == {"ok": 1}
+    assert calls["contents"] == "user"
+
+    def boom(**kwargs: object) -> None:
+        raise ConnectionError("down")
+
+    provider._client = SimpleNamespace(models=SimpleNamespace(generate_content=boom))
+    with pytest.raises(LLMError, match="Gemini request failed"):
+        provider.complete_json("sys", "user")
+
+
+def test_gemini_missing_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(LLMError, match="GEMINI_API_KEY"):
+        GeminiProvider().complete_json("s", "u")

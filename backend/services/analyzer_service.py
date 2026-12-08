@@ -60,7 +60,11 @@ def normalize_questions(data: dict[str, Any]) -> list[InterviewQuestion]:
     """
     raw = data.get("questions") or data.get("interview_questions") or []
     if isinstance(raw, dict):
-        raw = [item for group in raw.values() for item in (group if isinstance(group, list) else [group])]
+        raw = [
+            item
+            for group in raw.values()
+            for item in (group if isinstance(group, list) else [group])
+        ]
     if isinstance(raw, str):
         raw = [raw]
     if not isinstance(raw, list):
@@ -100,7 +104,9 @@ def get_full_analysis(resume_text: str, jd_text: str) -> AnalyzeResponse:
         "matched_skills": matched,
         "missing_skills": missing,
     }
-    logger.info("Scoring done: ats=%.2f cosine=%.2f skills=%.2f", final_score, cosine, match_percent)
+    logger.info(
+        "Scoring done: ats=%.2f cosine=%.2f skills=%.2f", final_score, cosine, match_percent
+    )
 
     # The two LLM calls are independent, so run them in parallel to halve wait time.
     router = get_router()

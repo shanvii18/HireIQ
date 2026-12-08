@@ -53,3 +53,25 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **What:** preprocessing keeps these characters and skill matching uses custom word boundaries.
 - **Why:** "C++" and "C#" were both reduced to "c", and "java" could match inside "javascript".
 - **Trade-off:** slightly more complex regexes, covered by unit tests.
+
+## Phase 2 — Tooling, Docker, CI
+
+### 11. ruff + black + mypy (strict)
+- **What:** ruff for linting (including security rules `S` from bandit), black for formatting, mypy in strict mode for `ai_engine` and `backend`.
+- **Why:** catches bugs before runtime and keeps style consistent, so code review focuses on logic.
+- **Trade-off:** strict typing needs `Any` at SDK boundaries (LLM clients) and ignores for untyped libraries (PyMuPDF, scikit-learn, NLTK).
+
+### 12. Slim, non-root backend image with data baked in
+- **What:** `python:3.11-slim`, dependencies installed in their own layer, NLTK WordNet downloaded at build time, runs as `appuser`, has a `HEALTHCHECK`.
+- **Why:** faster rebuilds (layer cache), no network download on first request, and less damage if the process is compromised.
+- **Trade-off:** WordNet adds a few MB to the image.
+
+### 13. Next.js standalone output in a 3-stage image
+- **What:** deps → build → runtime stages; only `.next/standalone`, static files and `public/` reach the final image.
+- **Why:** the runtime image does not carry the full `node_modules` or source code.
+- **Trade-off:** `NEXT_PUBLIC_API_URL` is baked in at build time, so a different API URL means rebuilding the image.
+
+### 14. CI without secrets
+- **What:** GitHub Actions runs lint, types, tests (coverage must stay ≥ 85%), frontend build, and builds both Docker images and smoke-tests the API `/health`.
+- **Why:** every pull request is checked the same way; because LLMs are faked in tests, CI needs no API keys and cannot leak them.
+- **Trade-off:** real LLM behaviour is not tested in CI; Phase 3's eval script covers model quality separately.
