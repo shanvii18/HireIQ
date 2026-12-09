@@ -13,7 +13,14 @@ from backend.db import Doc
 from backend.student_schemas import ResumeMeta
 
 
-def save(db: Database[Doc], user_id: ObjectId, file_name: str, text: str, page_count: int) -> Doc:
+def save(
+    db: Database[Doc],
+    user_id: ObjectId,
+    file_name: str,
+    text: str,
+    page_count: int,
+    pdf_stored: bool = False,
+) -> Doc:
     """Insert or replace the student's resume, with skills and audit pre-computed."""
     audit = audit_resume(text, page_count)
     doc = {
@@ -24,6 +31,7 @@ def save(db: Database[Doc], user_id: ObjectId, file_name: str, text: str, page_c
         "word_count": audit.word_count,
         "skills": extract_skills(text),
         "health_score": audit.score,
+        "pdf_stored": pdf_stored,
         "uploaded_at": datetime.now(UTC),
     }
     db.resumes.replace_one({"user_id": user_id}, doc, upsert=True)
@@ -46,4 +54,5 @@ def meta(doc: Doc) -> ResumeMeta:
         word_count=doc["word_count"],
         skills=doc["skills"],
         health_score=doc["health_score"],
+        pdf_stored=bool(doc.get("pdf_stored")),
     )

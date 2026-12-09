@@ -222,6 +222,13 @@ export default function Home() {
           ))}
         </ol>
       </section>
+      <footer className="mt-20 flex flex-wrap items-center justify-between gap-4 border-t border-line py-6 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+        <span>HireIQ · student-built campus placement console</span>
+        <span className="flex gap-6">
+          <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+          <a href="https://github.com/shanvii18/HireIQ" className="hover:text-ink">Source</a>
+        </span>
+      </footer>
     </main>
   );
 }

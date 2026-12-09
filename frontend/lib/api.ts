@@ -171,6 +171,7 @@ export interface ResumeMeta {
   word_count: number;
   skills: string[];
   health_score: number;
+  pdf_stored: boolean;
 }
 
 export interface OpeningFit {

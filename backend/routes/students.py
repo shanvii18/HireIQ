@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -20,6 +21,7 @@ from backend.services import analyzer_service, chat_service
 from backend.services.analyzer_service import get_full_analysis
 from backend.services.eligibility import check_eligibility
 from backend.services.ranking import required_weights
+from backend.storage import get_store
 from backend.student_schemas import (
     CompareRequest,
     EligibilityResult,
@@ -32,9 +34,10 @@ from backend.student_schemas import (
     ResumeMeta,
     RewriteOut,
 )
-from backend.uploads import read_pdf
+from backend.uploads import read_pdf_with_bytes
 
 router = APIRouter(prefix="/students/me", tags=["Student"])
+logger = logging.getLogger(__name__)
 
 
 def _resume_or_404(db: DB, user: Doc) -> Doc:
@@ -64,8 +67,16 @@ def _log_analysis(db: DB, user: Doc, kind: str, ats: float, opening_id: object =
 async def upload_resume(
     file: Annotated[UploadFile, File(description="Resume as a PDF")], db: DB, user: Student
 ) -> ResumeMeta:
-    """Save (or replace) the student's resume. Only its text is stored, not the PDF."""
-    parsed = await read_pdf(file)
+    """Save (or replace) the student's resume text; also the PDF if storage is configured."""
+    parsed, raw = await read_pdf_with_bytes(file)
+    store = get_store()
+    pdf_stored = False
+    if store is not None:
+        try:
+            await run_in_threadpool(store.put, str(user["_id"]), raw)
+            pdf_stored = True
+        except Exception:  # storage down: keep the text, which is what scoring needs
+            logger.exception("PDF upload to object storage failed")
     doc = await run_in_threadpool(
         resumes.save,
         db,
@@ -73,6 +84,7 @@ async def upload_resume(
         file.filename or "resume.pdf",
         parsed.text[:MAX_TEXT],
         parsed.page_count,
+        pdf_stored,
     )
     return resumes.meta(doc)
 
@@ -85,6 +97,10 @@ def get_resume(db: DB, user: Student) -> ResumeMeta:
 @router.delete("/resume", status_code=status.HTTP_204_NO_CONTENT)
 def delete_resume(db: DB, user: Student) -> Response:
     """Students can remove their resume at any time; recruiters then no longer see it."""
+    doc = resumes.get(db, user["_id"])
+    store = get_store()
+    if doc and doc.get("pdf_stored") and store is not None:
+        store.delete(str(user["_id"]))
     resumes.delete(db, user["_id"])
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

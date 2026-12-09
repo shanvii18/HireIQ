@@ -20,6 +20,7 @@ class ResumeMeta(BaseModel):
     word_count: int
     skills: list[str]
     health_score: int
+    pdf_stored: bool = Field(description="True if the original PDF is kept in object storage")
 
 
 class _In(BaseModel):

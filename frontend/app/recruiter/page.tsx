@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, FileText, Search } from "lucide-react";
 import Panel from "@/components/mc/Panel";
 import RequireRole from "@/components/mc/RequireRole";
 import StatTile, { StatRow } from "@/components/mc/StatTile";
@@ -316,14 +316,17 @@ function CandidateRow({ c, openingId, ranked, highlight }: { c: Candidate; openi
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={open}
-          className="flex h-10 items-center gap-2 border border-line-strong px-3 font-mono text-[11px] uppercase tracking-[0.12em] text-ink transition-colors hover:border-accent"
-        >
-          Questions <ChevronDown aria-hidden className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
-        </button>
+        <span className="flex gap-2">
+          {c.has_pdf && <PdfButton openingId={openingId} studentId={c.student_id} />}
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={open}
+            className="flex h-10 items-center gap-2 border border-line-strong px-3 font-mono text-[11px] uppercase tracking-[0.12em] text-ink transition-colors hover:border-accent"
+          >
+            Questions <ChevronDown aria-hidden className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+          </button>
+        </span>
       </div>
       {open && (
         <div className="border-t border-line bg-bg/60 px-5 py-5 sm:px-6 lg:pl-[6.5rem]">
@@ -363,5 +366,33 @@ function CandidateRow({ c, openingId, ranked, highlight }: { c: Candidate; openi
         </div>
       )}
     </li>
+  );
+}
+
+/** Fetch a fresh 5-minute signed link and open the PDF in a new tab. */
+function PdfButton({ openingId, studentId }: { openingId: string; studentId: string }) {
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    // Open the tab synchronously (pop-up blockers allow it), then point it at the signed URL.
+    const tab = window.open("", "_blank");
+    setBusy(true);
+    try {
+      const { url } = await recruiter.resumeLink(openingId, studentId);
+      if (tab) tab.location.href = url;
+    } catch {
+      tab?.close();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={open}
+      disabled={busy}
+      className="flex h-10 items-center gap-2 border border-line-strong px-3 font-mono text-[11px] uppercase tracking-[0.12em] text-ink transition-colors hover:border-accent disabled:opacity-50"
+    >
+      <FileText aria-hidden className="h-3.5 w-3.5" /> PDF
+    </button>
   );
 }

@@ -19,3 +19,4 @@ email-validator==2.4.0
 langchain-core==1.9.2  # interview chatbot (prompt template + fallbacks)
 langchain-groq==1.2.1
 langchain-openai==1.3.4  # Gemini fallback via its OpenAI-compatible endpoint; 1.3.x keeps openai 2.44
+boto3==1.44.21  # optional PDF storage (S3 API: Supabase Storage / LocalStack)

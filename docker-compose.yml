@@ -20,3 +20,15 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # Optional local S3 for PDF storage. Not started by default (needs Docker RAM):
+  #   docker compose --profile storage up localstack
+  # then set S3_ENDPOINT_URL=http://localhost:4566 and keys "test"/"test" in .env
+  # and create the bucket:  aws --endpoint-url http://localhost:4566 s3 mb s3://hireiq-resumes
+  localstack:
+    image: localstack/localstack:4
+    profiles: ["storage"]
+    environment:
+      SERVICES: s3
+    ports:
+      - "4566:4566"

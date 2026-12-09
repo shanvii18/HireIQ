@@ -10,7 +10,7 @@ os.environ["MONGODB_URI"] = ""
 os.environ["JWT_SECRET"] = "test-only-secret-" + "x" * 32
 # Blank every LLM key: if a test ever bypasses the fake router, the real
 # providers fail fast on the missing key instead of calling a paid/free API.
-for _key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+for _key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "S3_BUCKET", "S3_ACCESS_KEY_ID"):
     os.environ[_key] = ""
 
 from collections.abc import Callable, Iterator
@@ -124,6 +124,9 @@ def anon_client(monkeypatch: pytest.MonkeyPatch, db: Any) -> Iterator[TestClient
     deps.login_limiter.reset()
     deps.analysis_limiter.reset()
     deps.chat_limiter.reset()
+    from backend.storage import get_store
+
+    get_store.cache_clear()  # storage off unless a test turns it on
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

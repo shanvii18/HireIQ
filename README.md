@@ -4,7 +4,7 @@
 
 Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role and **placement coordinators** manage visiting companies, roles and recruiter logins.
 
-> **Status:** in active development. Live link, screenshots and measured results will be added once the deployment and evaluation phases are done. No accuracy or speed numbers are claimed until a script in this repo measures them.
+> **Status:** all three modes work end to end against MongoDB Atlas. Deployment configs for a free Vercel + Hugging Face + Atlas setup are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); the live link goes here once it is deployed. Every number in this README comes from a script in the repo that writes to `results/`.
 
 ## Features (working today)
 
@@ -18,6 +18,7 @@ Campus placement console with three modes: **students** check their resume again
 - **Mock interview chatbot (LangChain):** a guarded interviewer that asks one question at a time from the student's resume and the chosen job, with feedback on each answer. Three guardrail layers: an input screen for prompt-injection patterns (also applied to the history the browser sends back), untrusted-data prompt structure, and an output check with a secret canary
 - **Recruiter console:** for each of their company's roles: students in the batch, how many are eligible, how many can be ranked, a score histogram with the shortlist line, the top N (5-50) ranked by ATS score, search by name or roll number to see any eligible student's rank, and AI interview questions written for one candidate's resume and gaps. Ineligible students are counted but never listed
 - **Coordinator console:** add visiting companies, post openings with eligibility (branches, minimum CGPA, batch), see the skills each JD will be scored on before publishing, open/close roles, create recruiter logins per company, live counts of companies, roles, students and resumes
+- **Privacy:** a `/privacy` page that states what is stored and who sees it; students can delete their resume or their whole account. Optional private PDF storage (S3 API via boto3: Supabase Storage in production, moto in tests) with 5-minute signed links for recruiters
 - Abuse protection for a public deployment: per-user limit on analyses (each costs LLM quota) and per-IP limit on login attempts
 - MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
 - Typed API contract (Pydantic); interactive docs at `/docs`
@@ -112,6 +113,10 @@ npm run dev
 
 App: http://localhost:3000
 
+## Deploy (free tiers)
+
+Step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Atlas M0 → Hugging Face Docker Space (auto-deployed by GitHub Actions) → Vercel.
+
 ## Run with Docker
 
 ```powershell
@@ -138,7 +143,7 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 |---|---|---|---|
 | POST | `/auth/signup` | JSON: student details | token + user |
 | POST | `/auth/login` | JSON: `email`, `password` | token + user |
-| GET | `/auth/me` | – (Bearer token) | user |
+| GET / DELETE | `/auth/me` | – (Bearer token) · DELETE: students only | user / delete account and data |
 | POST / GET | `/auth/staff` | coordinator only | create / list recruiter and coordinator accounts |
 | GET / POST / PATCH / DELETE | `/companies` | read: signed in · write: coordinator | companies visiting campus |
 | GET / POST / PATCH / DELETE | `/openings` | read: by role · write: coordinator | roles with JD, eligibility and extracted skills |
@@ -151,6 +156,7 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 | POST | `/students/me/optimize` | student · `jd_text` or `opening_id` | checked rewrites, keywords, tips |
 | POST | `/students/me/interview` | student · `jd_text` or `opening_id`, `history`, `message` | interviewer reply + guardrail status |
 | GET | `/recruiter/openings/{id}/shortlist?top=10&q=` | recruiter (own company) or coordinator | counts, score bins, top N, search hits with rank |
+| GET | `/recruiter/openings/{id}/candidates/{student_id}/resume` | recruiter or coordinator | 5-minute signed PDF link (eligible candidates, storage on) |
 | POST | `/recruiter/openings/{id}/candidates/{student_id}/questions` | recruiter or coordinator | personalised interview questions |
 | POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` (signed in) | `AnalyzeResponse` |
 | POST | `/analyze/` | JSON: `resume_text`, `jd_text` (signed in) | `AnalyzeResponse` |
@@ -163,7 +169,7 @@ Errors: `400` unreadable/non-PDF file, `401` not signed in, `403` wrong role, `4
 - The evaluation set is small and synthetic (see Results); a held-out set of real postings and resumes is the most valuable next step.
 - Recruiter ranking scores every eligible resume on each request; fine for a campus batch (see latency below), a stored score per (resume, opening) would be needed for much larger pools.
 - Rate limits are kept in process memory (fine for one server; several servers would need a shared store such as Redis).
-- Not deployed yet.
+- Not deployed by the author yet; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Results
 

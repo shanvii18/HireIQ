@@ -10,12 +10,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from backend.db import Doc
 from backend.deps import DB, Staff, limit_analyses
-from backend.recruiter_schemas import CandidateOut, CandidateQuestions, OpeningBrief, Shortlist
+from backend.recruiter_schemas import (
+    CandidateOut,
+    CandidateQuestions,
+    OpeningBrief,
+    ResumeLink,
+    Shortlist,
+)
 from backend.routes.placement import get_visible_opening
 from backend.services import analyzer_service
 from backend.services.analyzer_service import normalize_questions
 from backend.services.ranking import Candidate, rank_opening, search
+from backend.storage import URL_TTL_SECONDS, get_store
 
 router = APIRouter(prefix="/recruiter", tags=["Recruiter"])
 
@@ -38,6 +46,7 @@ def _out(c: Candidate) -> CandidateOut:
         matched_skills=sc.matched_skills,
         missing_skills=sc.missing_skills,
         resume_health=int(c.resume.get("health_score") or 0),
+        has_pdf=bool(c.resume.get("pdf_stored")) and get_store() is not None,
     )
 
 
@@ -69,6 +78,27 @@ def shortlist(
     )
 
 
+def _candidate_or_404(db: DB, user: Doc, opening_id: str, student_id: str) -> tuple[Doc, Candidate]:
+    """The opening and this student's ranked entry; 404 unless eligible with a resume."""
+    op = get_visible_opening(db, user, opening_id)
+    found = next(
+        (c for c in rank_opening(db, op).candidates if str(c.student["_id"]) == student_id), None
+    )
+    if found is None:  # not eligible, no resume, or no such student: same answer
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Candidate not found for this opening.")
+    return op, found
+
+
+@router.get("/openings/{opening_id}/candidates/{student_id}/resume", response_model=ResumeLink)
+def candidate_resume(opening_id: str, student_id: str, db: DB, user: Staff) -> ResumeLink:
+    """A 5-minute signed link to an eligible candidate's original PDF."""
+    _, found = _candidate_or_404(db, user, opening_id, student_id)
+    store = get_store()
+    if store is None or not found.resume.get("pdf_stored"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No PDF stored for this candidate.")
+    return ResumeLink(url=store.signed_url(student_id), expires_in=URL_TTL_SECONDS)
+
+
 @router.post(
     "/openings/{opening_id}/candidates/{student_id}/questions",
     response_model=CandidateQuestions,
@@ -78,12 +108,7 @@ def candidate_questions(
     opening_id: str, student_id: str, db: DB, user: Staff
 ) -> CandidateQuestions:
     """Interview questions written for this candidate's resume and this role's gaps."""
-    op = get_visible_opening(db, user, opening_id)
-    found = next(
-        (c for c in rank_opening(db, op).candidates if str(c.student["_id"]) == student_id), None
-    )
-    if found is None:  # not eligible, no resume, or no such student: same answer
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Candidate not found for this opening.")
+    op, found = _candidate_or_404(db, user, opening_id, student_id)
     llm = analyzer_service.get_router().generate_questions(
         found.resume["text"], op["jd_text"], found.scores.missing_skills
     )

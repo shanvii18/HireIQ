@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import Dropzone from "@/components/mc/Dropzone";
 import { Arrow, Button } from "@/components/mc/Button";
@@ -75,8 +76,8 @@ export default function ResumeCard({ resume, onChange }: { resume: ResumeMeta | 
           <Dropzone file={file} onFile={setFile} disabled={busy} />
           <div className="space-y-3">
             <p className="text-sm leading-relaxed text-dim">
-              Save one resume and reuse it for every comparison. Only its text is stored. Recruiters see it only for roles you
-              are eligible for, and you can delete it any time.
+              Save one resume and reuse it for every comparison. Recruiters see it only for roles you are eligible for, and you
+              can delete it any time. Details on the <Link href="/privacy" className="text-ink underline decoration-faint underline-offset-2 hover:text-accent">privacy page</Link>.
             </p>
             <FormError>{error}</FormError>
             <Button onClick={save} disabled={busy || !file} className="w-full">
@@ -92,6 +93,9 @@ export default function ResumeCard({ resume, onChange }: { resume: ResumeMeta | 
               <p className="num mt-1 text-xs text-dim">
                 {resume.page_count} page{resume.page_count === 1 ? "" : "s"} · {resume.word_count} words · saved{" "}
                 {dateFormat.format(new Date(resume.uploaded_at))}
+              </p>
+              <p className="mt-1 text-xs text-faint">
+                {resume.pdf_stored ? "Text and original PDF stored (private)." : "Only the text is stored, not the PDF."}
               </p>
               <div className="mt-6">
                 <Meter label="Resume health" hint="structure checks" value={resume.health_score} ticks />

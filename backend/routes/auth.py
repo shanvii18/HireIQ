@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from backend.auth_schemas import (
     LoginRequest,
@@ -13,10 +13,11 @@ from backend.auth_schemas import (
 )
 from backend.config import get_settings
 from backend.db import Doc
-from backend.deps import DB, Coordinator, CurrentUser, limit_login
+from backend.deps import DB, Coordinator, CurrentUser, Student, limit_login
 from backend.repositories import users
 from backend.repositories.users import EmailTakenError, to_object_id
 from backend.security import create_access_token, verify_password
+from backend.storage import get_store
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -76,3 +77,19 @@ def create_staff(data: StaffCreate, db: DB, _: Coordinator) -> UserPublic:
 @router.get("/staff", response_model=list[UserPublic])
 def list_staff(db: DB, _: Coordinator) -> list[UserPublic]:
     return [users.to_public(u) for u in users.list_staff(db)]
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(db: DB, user: Student) -> Response:
+    """A student deletes their account: profile, resume text, stored PDF and analysis log.
+
+    Staff accounts are removed by a coordinator instead (they belong to the college).
+    """
+    resume = db.resumes.find_one({"user_id": user["_id"]})
+    store = get_store()
+    if resume and resume.get("pdf_stored") and store is not None:
+        store.delete(str(user["_id"]))
+    db.resumes.delete_many({"user_id": user["_id"]})
+    db.analyses.delete_many({"user_id": user["_id"]})
+    db.users.delete_one({"_id": user["_id"]})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

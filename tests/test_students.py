@@ -129,3 +129,18 @@ def test_optimize_needs_exactly_one_target(client: TestClient) -> None:
 def test_staff_cannot_use_student_endpoints(anon_client: TestClient, staff_login: Any) -> None:
     coord = staff_login("coordinator")
     assert anon_client.get("/students/me/resume", headers=coord).status_code == 403
+
+
+def test_student_can_delete_account(client: TestClient, db: Any) -> None:
+    upload(client)
+    client.post("/students/me/analyze", json={"jd_text": "Python developer with SQL skills."})
+    assert client.delete("/auth/me").status_code == 204
+    assert db.users.count_documents({}) == 0
+    assert db.resumes.count_documents({}) == 0
+    assert db.analyses.count_documents({}) == 0
+    assert client.get("/auth/me").status_code == 401  # token no longer maps to a user
+
+
+def test_staff_cannot_self_delete(anon_client: TestClient, staff_login: Any) -> None:
+    coord = staff_login("coordinator")
+    assert anon_client.delete("/auth/me", headers=coord).status_code == 403

@@ -7,3 +7,4 @@ ruff==0.17.6
 black==26.12.0
 mypy==2.4.1
 mongomock==4.3.0  # in-memory MongoDB for tests
+moto[s3]==5.2.7  # in-memory S3 for storage tests (no Docker needed)

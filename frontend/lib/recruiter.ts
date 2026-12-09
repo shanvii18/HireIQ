@@ -18,6 +18,7 @@ export interface Candidate {
   matched_skills: string[];
   missing_skills: string[];
   resume_health: number;
+  has_pdf: boolean;
 }
 
 export interface Shortlist {
@@ -48,6 +49,8 @@ export const recruiter = {
     if (q?.trim()) params.set("q", q.trim());
     return request<Shortlist>(`/recruiter/openings/${openingId}/shortlist?${params}`);
   },
+  resumeLink: (openingId: string, studentId: string) =>
+    request<{ url: string; expires_in: number }>(`/recruiter/openings/${openingId}/candidates/${studentId}/resume`),
   questions: (openingId: string, studentId: string) =>
     request<CandidateQuestions>(`/recruiter/openings/${openingId}/candidates/${studentId}/questions`, { method: "POST" }),
 };

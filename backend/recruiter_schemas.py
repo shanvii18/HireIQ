@@ -21,6 +21,7 @@ class CandidateOut(BaseModel):
     matched_skills: list[str]
     missing_skills: list[str]
     resume_health: int
+    has_pdf: bool = Field(description="Original PDF available via the resume link endpoint")
 
 
 class OpeningBrief(BaseModel):
@@ -41,6 +42,11 @@ class Shortlist(BaseModel):
     matches: list[CandidateOut] = Field(
         default_factory=list, description="Search hits, with their rank"
     )
+
+
+class ResumeLink(BaseModel):
+    url: str
+    expires_in: int = Field(description="Seconds the signed link stays valid")
 
 
 class CandidateQuestions(BaseModel):

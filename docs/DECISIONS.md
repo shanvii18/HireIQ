@@ -287,3 +287,22 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 ### 52. Separate chat rate limit
 - **What:** 60 chat messages per user per hour (`CHAT_MESSAGES_PER_HOUR`), separate from the 20 analyses per hour.
 - **Why:** an interview is many short turns; sharing the analysis budget would end a practice session after a few questions, while a separate cap still protects the free LLM quota.
+
+## Phase 11 — Storage, privacy and deployment
+
+### 53. Optional PDF storage through the S3 API (boto3)
+- **What:** `backend/storage.py` puts the original PDF in an S3-compatible bucket when `S3_BUCKET` and keys are set; the endpoint comes from `S3_ENDPOINT_URL` (Supabase Storage in production, LocalStack or moto locally). Off by default: only text is kept, as before.
+- **Why the S3 API:** one boto3 client works with Supabase, LocalStack, MinIO or AWS by changing an environment variable. Path-style addressing and SigV4 are set because Supabase and LocalStack expect them.
+- **Access:** the bucket is private. Recruiters get a 5-minute pre-signed URL, and only for candidates who are eligible and ranked for one of their openings (same check as the questions endpoint).
+- **Failure:** if the upload to storage fails, the text is still saved and `pdf_stored` stays false. Scoring needs only the text.
+- **Testing:** moto (in-memory S3) in the normal test run, including a real HTTP fetch of a pre-signed URL. LocalStack is an opt-in compose profile; it was not needed, so no claim of a LocalStack or AWS run is made.
+
+### 54. Privacy page and self-service account deletion
+- **What:** `/privacy` lists what is stored, who can see it and which services process it. Students can delete their account (`DELETE /auth/me`): profile, resume text, stored PDF and analysis log.
+- **Why:** the app is meant to be shared publicly; students are trusting it with personal data. Every sentence on the page describes code behaviour, and the student's own card says whether their PDF is stored.
+- **Staff accounts** cannot self-delete: they belong to the college and are managed by a coordinator.
+
+### 55. Free hosting split: Vercel + Hugging Face Space + Atlas
+- **What:** the frontend on Vercel (root `frontend/`), the API as a Docker Space on Hugging Face, the database on Atlas M0. `.github/workflows/deploy-api.yml` pushes only `Dockerfile`, `requirements.txt`, `backend/` and `ai_engine/` to the Space on pushes to `main`, and skips cleanly if `HF_TOKEN` / `HF_SPACE` are not configured.
+- **Why a Space for the API:** the free Docker tier gives enough RAM for spaCy-free NLTK, scikit-learn and LangChain without a credit card; serverless functions would cold-start the Python stack on every request.
+- **Trade-offs:** the Space sleeps when idle (first request is slow); Atlas must allow `0.0.0.0/0` because the Space has no fixed IP, so the database password is the real protection; in-memory rate limits assume one container.
