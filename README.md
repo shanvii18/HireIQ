@@ -254,3 +254,7 @@ Measured on one Windows laptop CPU; network time to the database is not included
 - A stored score per (resume, opening), refreshed on upload or JD edit, if batch sizes outgrow on-request ranking.
 - A shared rate-limit store (Redis) before running more than one API container.
 - A learned prompt-injection classifier as a fourth guardrail layer, measured on a new held-out set.
+
+## Author
+
+Shanvi Verma, B.Tech CSE
