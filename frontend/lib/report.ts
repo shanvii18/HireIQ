@@ -4,7 +4,15 @@
  * Kept free of React so every rule is unit-tested in lib/report.test.ts.
  */
 
-import { RESULT_STORAGE_KEY, type AnalyzeResponse, type InterviewQuestion, type QuestionType } from "./api";
+import {
+  RESULT_STORAGE_KEY,
+  type AnalyzeResponse,
+  type CategoryCoverage,
+  type CheckStatus,
+  type InterviewQuestion,
+  type QuestionType,
+  type ReportTarget,
+} from "./api";
 
 /** Same cut-off the evaluation uses for "shortlist" (eval/run_eval.py SHORTLIST_THRESHOLD). */
 export const SHORTLIST_LINE = 50;
@@ -100,11 +108,15 @@ export function questionCounts(questions: InterviewQuestion[]): Record<QuestionF
   return counts;
 }
 
-/** What we keep in localStorage between the upload screen and the report. */
+/** What we keep in localStorage between the analysis screens and the report. */
 export interface StoredReport {
   result: AnalyzeResponse;
   fileName: string;
   analyzedAt: string;
+  /** "vs pasted JD" or "Acme · Backend Engineer". */
+  title?: string;
+  /** What the report compared against, so the optimizer can reuse it. */
+  target?: ReportTarget;
 }
 
 export function serializeReport(report: StoredReport): string {
@@ -112,6 +124,12 @@ export function serializeReport(report: StoredReport): string {
 }
 
 /** Parse stored JSON; returns null for anything missing, corrupt or from an older version. */
+function isTarget(t: unknown): t is ReportTarget {
+  if (!t || typeof t !== "object") return false;
+  const x = t as Record<string, unknown>;
+  return (x.kind === "jd" && typeof x.jd_text === "string") || (x.kind === "opening" && typeof x.opening_id === "string");
+}
+
 export function parseReport(raw: string | null): StoredReport | null {
   if (!raw) return null;
   try {
@@ -129,10 +147,39 @@ export function parseReport(raw: string | null): StoredReport | null {
     ) {
       return null;
     }
-    return v as StoredReport;
+    // Older reports have no title/target; a malformed one is dropped, not trusted.
+    const report = v as StoredReport;
+    if (report.title !== undefined && typeof report.title !== "string") delete report.title;
+    if (report.target !== undefined && !isTarget(report.target)) delete report.target;
+    return report;
   } catch {
     return null;
   }
 }
 
 export { RESULT_STORAGE_KEY };
+
+// ---- deep report ----
+
+/** A pass / warn / fail check rendered with the shared status tones. */
+export function checkTone(status: CheckStatus): Tone {
+  return status === "pass" ? "good" : status === "warn" ? "warn" : "bad";
+}
+
+export interface CategoryRows {
+  /** Categories the JD asks for, biggest gap first. */
+  asked: CategoryCoverage[];
+  /** Categories only on the resume: extra strengths the JD did not ask for. */
+  extra: CategoryCoverage[];
+}
+
+/** Split category coverage into what the JD asked for and what is extra. */
+export function categoryRows(categories: CategoryCoverage[]): CategoryRows {
+  const asked = categories
+    .filter((c) => c.required > 0)
+    .sort((a, b) => b.required - b.matched - (a.required - a.matched) || b.required - a.required || a.category.localeCompare(b.category));
+  const extra = categories
+    .filter((c) => c.required === 0 && c.on_resume > 0)
+    .sort((a, b) => b.on_resume - a.on_resume || a.category.localeCompare(b.category));
+  return { asked, extra };
+}

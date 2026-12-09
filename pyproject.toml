@@ -33,6 +33,7 @@ ignore = ["E501"]  # line length is handled by black
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S107"]  # pytest asserts; fake test passwords
+"tests/conftest.py" = ["S101", "S105", "S106", "S107", "E402"]  # env must be set before app imports
 "backend/routes/*.py" = ["B008"]  # FastAPI uses calls in default args by design
 
 # ---------- Type checking ----------

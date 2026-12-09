@@ -106,3 +106,31 @@ export function eligibilitySummary(e: Eligibility): string {
 export function formatCtc(ctc: number | null): string {
   return ctc == null ? "—" : `₹${Number.isInteger(ctc) ? ctc : ctc.toFixed(1)} LPA`;
 }
+
+export interface CompanyGroup {
+  company_id: string;
+  company_name: string;
+  openings: Opening[];
+}
+
+/** Group openings by company, companies A-Z, roles A-Z inside each. */
+export function groupByCompany(openings: Opening[]): CompanyGroup[] {
+  const groups = new Map<string, CompanyGroup>();
+  for (const o of openings) {
+    const g = groups.get(o.company_id) ?? { company_id: o.company_id, company_name: o.company_name, openings: [] };
+    g.openings.push(o);
+    groups.set(o.company_id, g);
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, openings: [...g.openings].sort((a, b) => a.title.localeCompare(b.title)) }))
+    .sort((a, b) => a.company_name.localeCompare(b.company_name));
+}
+
+/** The most roles one comparison may include (matches the backend's CompareRequest). */
+export const MAX_COMPARE = 8;
+
+/** Add or remove `id`; adding is ignored once `max` ids are selected. */
+export function toggleSelection(ids: string[], id: string, max = MAX_COMPARE): string[] {
+  if (ids.includes(id)) return ids.filter((x) => x !== id);
+  return ids.length >= max ? ids : [...ids, id];
+}

@@ -1,0 +1,81 @@
+"""Student-facing models: resume on file, comparisons, optimizer."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.placement_schemas import EmploymentType
+from backend.schemas import MAX_TEXT, MIN_TEXT
+
+
+class ResumeMeta(BaseModel):
+    """What we tell the student about the resume we hold (not the full text)."""
+
+    file_name: str
+    uploaded_at: datetime
+    page_count: int
+    word_count: int
+    skills: list[str]
+    health_score: int
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class JDRequest(_In):
+    jd_text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
+
+
+class CompareRequest(_In):
+    opening_ids: list[str] = Field(min_length=1, max_length=8)
+
+
+class EligibilityResult(BaseModel):
+    eligible: bool
+    reasons: list[str] = Field(description="Why not, in plain words (empty if eligible)")
+
+
+class OpeningFit(BaseModel):
+    """One row of the company/role comparison (scores only, no LLM)."""
+
+    opening_id: str
+    company_name: str
+    title: str
+    employment_type: EmploymentType
+    ctc_lpa: float | None
+    eligibility: EligibilityResult
+    ats_score: float
+    skill_match_percent: float
+    cosine_score: float
+    matched_skills: list[str]
+    missing_skills: list[str]
+
+
+class OptimizeRequest(_In):
+    jd_text: str | None = Field(default=None, min_length=MIN_TEXT, max_length=MAX_TEXT)
+    opening_id: str | None = None
+
+
+class RewriteOut(BaseModel):
+    original: str
+    improved: str
+    reason: str
+    new_skills: list[str] = Field(
+        description="Skills the rewrite adds that your resume never mentions"
+    )
+    new_numbers: list[str] = Field(description="Numbers the rewrite adds that you never wrote")
+    needs_review: bool
+
+
+class OptimizeResponse(BaseModel):
+    headline: str
+    rewrites: list[RewriteOut]
+    keywords_to_add: list[str]
+    tips: list[str]
+    dropped: int = Field(
+        description="AI suggestions removed because they quoted text not in your resume"
+    )
+    llm_used: str

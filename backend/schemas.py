@@ -27,6 +27,47 @@ class InterviewQuestion(BaseModel):
     level: str | None = None
 
 
+class CategoryCoverageOut(BaseModel):
+    category: str
+    required: int = Field(description="Skills of this category the JD asks for")
+    matched: int = Field(description="Of those, how many the resume shows")
+    on_resume: int = Field(description="Skills of this category on the resume overall")
+
+
+class KeywordAuditOut(BaseModel):
+    present: list[str]
+    missing: list[str]
+    coverage: int = Field(ge=0, le=100)
+
+
+class HealthCheckOut(BaseModel):
+    id: str
+    label: str
+    status: Literal["pass", "warn", "fail"]
+    detail: str
+
+
+class ResumeHealth(BaseModel):
+    score: int = Field(ge=0, le=100, description="Share of checks passed (warn = half)")
+    word_count: int
+    page_count: int | None
+    sections_found: list[str]
+    sections_missing: list[str]
+    bullet_count: int
+    quantified_bullets: int
+    action_verb_bullets: int
+    checks: list[HealthCheckOut]
+
+
+class DeepReport(BaseModel):
+    """Deterministic extras: skill categories, ATS keywords, resume health."""
+
+    categories: list[CategoryCoverageOut]
+    keywords: KeywordAuditOut
+    health: ResumeHealth
+    resume_skills: list[str]
+
+
 class AnalyzeResponse(BaseModel):
     """Result returned by both /analyze/ and /upload-analyze."""
 
@@ -43,6 +84,7 @@ class AnalyzeResponse(BaseModel):
     advice: str = ""
     questions: list[InterviewQuestion] = []
     llm_used: str
+    report: DeepReport | None = None
 
 
 class ErrorResponse(BaseModel):

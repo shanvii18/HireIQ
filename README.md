@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/shanvii18/HireIQ/actions/workflows/ci.yml/badge.svg)
 
-Campus placement console with three modes: **students** check their resume against a job description, **recruiters** rank a batch (in build) and **placement coordinators** manage visiting companies (in build). Today the student flow is live: upload a PDF resume and a JD, get a match score with its arithmetic, skill gaps, a SWOT-style review and tailored interview questions.
+Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role (in build) and **placement coordinators** manage visiting companies, roles and recruiter logins.
 
 > **Status:** in active development. Live link, screenshots and measured results will be added once the deployment and evaluation phases are done. No accuracy or speed numbers are claimed until a script in this repo measures them.
 
@@ -13,6 +13,8 @@ Campus placement console with three modes: **students** check their resume again
 - Scoring: 60% weighted skill match + 40% TF-IDF cosine similarity (scikit-learn)
 - LLM insights and interview questions, with automatic fallback across providers (Groq → Gemini, both free tiers)
 - Accounts with three roles (student / recruiter / coordinator): Argon2id password hashing, JWT bearer tokens, role checks on every route, students sign up themselves, staff accounts are created by a coordinator
+- **Student mode:** save one resume, then (A) analyse it against any pasted JD or (B) pick campus roles from one or more companies and see them ranked with an eligibility check. The full report adds skills by category, an ATS keyword audit (present / absent), a rule-based resume health check, SWOT and interview questions
+- **Resume optimizer:** line-by-line rewrites for a chosen job; rewrites of lines not on the resume are dropped and rewrites that add a skill or number are flagged for review
 - **Coordinator console:** add visiting companies, post openings with eligibility (branches, minimum CGPA, batch), see the skills each JD will be scored on before publishing, open/close roles, create recruiter logins per company, live counts of companies, roles, students and resumes
 - Abuse protection for a public deployment: per-user limit on analyses (each costs LLM quota) and per-IP limit on login attempts
 - MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
@@ -127,6 +129,11 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 | GET / POST / PATCH / DELETE | `/openings` | read: by role · write: coordinator | roles with JD, eligibility and extracted skills |
 | POST | `/skills/preview` | staff | skills a JD would be scored on |
 | GET | `/coordinator/overview` | coordinator | live counts |
+| PUT / GET / DELETE | `/students/me/resume` | student · PUT: multipart `file` | saved resume (text only) |
+| POST | `/students/me/analyze` | student · JSON `jd_text` | `AnalyzeResponse` with deep report |
+| POST | `/students/me/compare` | student · JSON `opening_ids` (1-8) | ranked fits + eligibility, no LLM |
+| POST | `/students/me/openings/{id}/report` | student | `AnalyzeResponse` for a campus role |
+| POST | `/students/me/optimize` | student · `jd_text` or `opening_id` | checked rewrites, keywords, tips |
 | POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` (signed in) | `AnalyzeResponse` |
 | POST | `/analyze/` | JSON: `resume_text`, `jd_text` (signed in) | `AnalyzeResponse` |
 | GET | `/health` | – | `{"status": "ok"}` |

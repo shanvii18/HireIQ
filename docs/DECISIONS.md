@@ -189,3 +189,31 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Why:** prevents orphaned openings and recruiters linked to nothing.
 - **Trade-off:** two steps to remove a company, which is safer for real placement data.
 
+
+## Phase 7 — Student mode
+
+### 36. One saved resume per student
+- **What:** a student uploads a PDF once (`PUT /students/me/resume`); only the extracted text, skills, page/word count and health score are stored, never the PDF itself.
+- **Why:** every comparison (pasted JD or campus roles) reuses it, and recruiter mode (Phase 8) needs it to rank the batch. Storing text, not files, keeps the free Atlas tier small and avoids keeping documents we do not need.
+- **Trade-off:** a student who wants to try two versions has to replace the saved one. The student can delete it at any time (`DELETE`).
+
+### 37. The deep report is deterministic; only SWOT, advice and questions use the LLM
+- **What:** skill categories, the ATS keyword audit (most repeated JD words and two-word phrases, minus filler) and the resume health check (sections, contact details, bullets with numbers, action verbs, weak phrases, first person, length) are plain Python rules in `ai_engine/`.
+- **Why:** the same resume always gets the same report, every rule is unit-tested, and the report still works when the free LLM tier is down or rate limited.
+- **Trade-off:** rules cannot judge how impressive a project is. The UI says so ("They look at structure, not at how good your projects are").
+
+### 38. Compare roles without the LLM
+- **What:** `POST /students/me/compare` scores the saved resume against up to 8 openings and returns them ranked, each with an eligibility check (branch, CGPA, batch) and its reasons.
+- **Why:** comparing is cheap (no LLM), so it does not count toward the hourly analysis limit; the student only spends an LLM call on "Full report" for the role they care about.
+- **Trade-off:** the comparison table has no SWOT or questions; that is what the full report is for.
+
+### 39. Optimizer guardrails: the LLM may rephrase, never invent
+- **What:** the optimizer prompt treats the resume and JD as untrusted data, forbids new facts and asks for `[X%]` placeholders only where a line has no number. Then `ai_engine/optimizer.py` checks every rewrite: a rewrite whose "original" is not really on the resume is dropped, and one that adds a skill or number not on the resume is shown with a **Review** warning.
+- **Why:** a resume tool that invents experience gets students into trouble in interviews. Checking in code does not rely on the model obeying the prompt.
+- **Trade-off:** some useful rewrites are flagged (for example a synonym the skill list treats as a new skill); flagging instead of hiding leaves the decision to the student.
+- **Found by running it:** the first live run replaced a real "40%" with "[X%]", so the prompt now says to keep numbers already in the line.
+
+### 40. Reports live in the browser, not the database
+- **What:** the last report is saved in `localStorage` along with what it was run against (`target`: pasted JD or opening id), which the optimizer reuses. A malformed saved target is dropped when read.
+- **Why:** no new collection and no extra privacy surface; a report is only useful to the student who ran it.
+- **Trade-off:** the report is not visible on another device. The `analyses` collection keeps only counts for the coordinator overview.

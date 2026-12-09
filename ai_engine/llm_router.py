@@ -13,7 +13,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from ai_engine.llm_providers import PROVIDER_REGISTRY, LLMError, LLMProvider
-from ai_engine.prompts import SYSTEM_JSON_ONLY, build_insights_prompt, build_questions_prompt
+from ai_engine.prompts import (
+    SYSTEM_JSON_ONLY,
+    build_insights_prompt,
+    build_optimize_prompt,
+    build_questions_prompt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -79,3 +84,9 @@ class LLMRouter:
         prompt = build_questions_prompt(resume, jd, missing_skills)
         result = self.complete_json(prompt, temperature=0.5)
         return result or LLMResult(provider="none", data={"questions": []})
+
+    def generate_optimization(self, resume: str, jd: str, missing_skills: list[str]) -> LLMResult:
+        """Resume rewrite suggestions. Never raises: falls back to an empty result."""
+        prompt = build_optimize_prompt(resume, jd, missing_skills)
+        result = self.complete_json(prompt, temperature=0.4)
+        return result or LLMResult(provider="none", data={})

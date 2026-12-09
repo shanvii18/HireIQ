@@ -31,8 +31,8 @@ const MODES: Mode[] = [
     capabilities: [
       { text: "Resume vs any job description", live: true },
       { text: "Matched and missing skills, SWOT, interview questions", live: true },
-      { text: "Pick a visiting company and its roles", live: false },
-      { text: "ATS keyword audit and resume optimizer", live: false },
+      { text: "Pick a visiting company and compare its roles", live: true },
+      { text: "ATS keyword audit, resume health check, optimizer", live: true },
     ],
   },
   {

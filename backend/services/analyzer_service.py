@@ -4,12 +4,23 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from functools import lru_cache
 from typing import Any
 
 from ai_engine.llm_router import LLMRouter
 from ai_engine.matching import compute_scores
-from backend.schemas import AnalyzeResponse, InterviewQuestion, QuestionType
+from ai_engine.report import build_report
+from backend.schemas import (
+    AnalyzeResponse,
+    CategoryCoverageOut,
+    DeepReport,
+    HealthCheckOut,
+    InterviewQuestion,
+    KeywordAuditOut,
+    QuestionType,
+    ResumeHealth,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +89,37 @@ def normalize_questions(data: dict[str, Any]) -> list[InterviewQuestion]:
     return questions
 
 
-def get_full_analysis(resume_text: str, jd_text: str) -> AnalyzeResponse:
+def deep_report(
+    resume_text: str, jd_text: str, required_skills: list[str], page_count: int | None = None
+) -> DeepReport:
+    """Convert the ai_engine report dataclasses into the API schema."""
+    rep = build_report(resume_text, jd_text, required_skills, page_count)
+    a = rep.audit
+    return DeepReport(
+        categories=[CategoryCoverageOut(**asdict(c)) for c in rep.categories],
+        keywords=KeywordAuditOut(
+            present=rep.keywords.present,
+            missing=rep.keywords.missing,
+            coverage=rep.keywords.coverage,
+        ),
+        health=ResumeHealth(
+            score=a.score,
+            word_count=a.word_count,
+            page_count=a.page_count,
+            sections_found=a.sections_found,
+            sections_missing=a.sections_missing,
+            bullet_count=a.bullet_count,
+            quantified_bullets=a.quantified_bullets,
+            action_verb_bullets=a.action_verb_bullets,
+            checks=[HealthCheckOut(**asdict(c)) for c in a.checks],
+        ),
+        resume_skills=rep.resume_skills,
+    )
+
+
+def get_full_analysis(
+    resume_text: str, jd_text: str, page_count: int | None = None
+) -> AnalyzeResponse:
     """Run the full analysis for one resume and job description."""
     result = compute_scores(resume_text, jd_text)
     missing = result.missing_skills
@@ -121,4 +162,5 @@ def get_full_analysis(resume_text: str, jd_text: str) -> AnalyzeResponse:
         advice=str(data.get("career_advice") or data.get("advice") or ""),
         questions=normalize_questions(questions.data),
         llm_used=insights.provider,
+        report=deep_report(resume_text, jd_text, list(result.required_skills), page_count),
     )

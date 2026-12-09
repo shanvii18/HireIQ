@@ -1,18 +1,17 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Panel from "@/components/mc/Panel";
 import Meter from "@/components/mc/Meter";
 import SegmentBar from "@/components/mc/SegmentBar";
 import StatusTag from "@/components/mc/StatusTag";
 import { Arrow, ButtonLink } from "@/components/mc/Button";
+import { CategoryPanel, HealthPanel, KeywordPanel } from "@/components/student/DeepSections";
 import type { AnalyzeResponse } from "@/lib/api";
 import {
   clampScore,
   filterQuestions,
-  parseReport,
   questionCounts,
-  RESULT_STORAGE_KEY,
   scoreBand,
   scoreBreakdown,
   SHORTLIST_LINE,
@@ -22,6 +21,7 @@ import {
   type QuestionFilter,
   type StoredReport,
 } from "@/lib/report";
+import { useStoredReport } from "@/lib/useStoredReport";
 import { cn } from "@/lib/utils";
 
 const FILTERS: QuestionFilter[] = ["All", "Technical", "Project-based", "Skill-gap", "General"];
@@ -43,19 +43,8 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
-// localStorage is an external store: useSyncExternalStore reads it without a
-// setState-in-effect, returns `undefined` during server render, and stays in
-// sync if another tab runs a new analysis.
-function subscribe(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-}
-const readStored = () => localStorage.getItem(RESULT_STORAGE_KEY);
-const readOnServer = () => undefined;
-
 export default function ResultPage() {
-  const raw = useSyncExternalStore(subscribe, readStored, readOnServer);
-  const report = useMemo(() => (raw === undefined ? undefined : parseReport(raw)), [raw]);
+  const report = useStoredReport();
 
   if (report === undefined) {
     return <p className="label mx-auto max-w-7xl px-6 py-16">Loading report…</p>;
@@ -65,8 +54,8 @@ export default function ResultPage() {
       <main className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-24 sm:px-6">
         <p className="label">No report</p>
         <h1 className="display text-6xl">Nothing analysed yet</h1>
-        <ButtonLink href="/student/analyze">
-          Run an analysis <Arrow />
+        <ButtonLink href="/student">
+          Start an analysis <Arrow />
         </ButtonLink>
       </main>
     );
@@ -91,11 +80,18 @@ function Report({ report }: { report: StoredReport }) {
             <span className="px-1.5 text-faint">/</span>
             <span className="num">{dateFormat.format(new Date(report.analyzedAt))} IST</span>
           </p>
-          <h1 className="display mt-4 text-[clamp(2.75rem,6vw,5rem)]">Analysis report</h1>
+          <ReportTitle title={report.title ?? "Analysis report"} />
         </div>
-        <ButtonLink href="/student/analyze" variant="ghost">
-          New analysis <Arrow />
-        </ButtonLink>
+        <div className="flex flex-wrap gap-3">
+          <ButtonLink href="/student" variant="ghost">
+            New analysis
+          </ButtonLink>
+          {report.target && (
+            <ButtonLink href="/student/optimize">
+              Optimize my resume <Arrow />
+            </ButtonLink>
+          )}
+        </div>
       </div>
 
       {aiDown && (
@@ -183,8 +179,21 @@ function Report({ report }: { report: StoredReport }) {
         </p>
       </Panel>
 
-      {/* Row 3: SWOT */}
-      <Panel index="04" title="SWOT" aside={`AI · ${data.llm_used}`} className="mt-4" flush>
+      {data.report && (
+        <>
+          {/* Row 3: deterministic deep report */}
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <CategoryPanel report={data.report} index="04" />
+            <KeywordPanel report={data.report} index="05" />
+          </div>
+          <div className="mt-4">
+            <HealthPanel report={data.report} index="06" />
+          </div>
+        </>
+      )}
+
+      {/* Row 4: SWOT */}
+      <Panel index="07" title="SWOT" aside={`AI · ${data.llm_used}`} className="mt-4" flush>
         <div className="grid gap-px bg-line sm:grid-cols-2">
           {SWOT.map(({ key, letter, label }) => (
             <SwotCell key={key} letter={letter} label={label} items={data[key]} />
@@ -192,10 +201,10 @@ function Report({ report }: { report: StoredReport }) {
         </div>
       </Panel>
 
-      {/* Row 4: questions + advice */}
+      {/* Row 5: questions + advice */}
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Questions data={data} />
-        <Panel index="06" title="Summary & advice" aside={`AI · ${data.llm_used}`}>
+        <Panel index="09" title="Summary & advice" aside={`AI · ${data.llm_used}`}>
           {data.summary && <p className="text-[15px] leading-relaxed text-ink">{data.summary}</p>}
           <div className={cn(data.summary && "mt-6 border-t border-line pt-5")}>
             <p className="label mb-2">Next move</p>
@@ -204,6 +213,17 @@ function Report({ report }: { report: StoredReport }) {
         </Panel>
       </div>
     </main>
+  );
+}
+
+/** "Role · Company": the role is the headline, the company sits under it. */
+function ReportTitle({ title }: { title: string }) {
+  const [role, ...rest] = title.split(" · ");
+  return (
+    <>
+      <h1 className="display mt-4 max-w-4xl text-[clamp(2.5rem,5.5vw,4.75rem)]">{role}</h1>
+      {rest.length > 0 && <p className="mt-3 text-xl text-dim">{rest.join(" · ")}</p>}
+    </>
   );
 }
 
@@ -260,7 +280,7 @@ function Questions({ data }: { data: AnalyzeResponse }) {
   const tabs = FILTERS.filter((f) => f === "All" || counts[f] > 0);
 
   return (
-    <Panel index="05" title="Interview questions" aside={<span className="num">{data.questions.length} total</span>}>
+    <Panel index="08" title="Interview questions" aside={<span className="num">{data.questions.length} total</span>}>
       <div role="tablist" aria-label="Question type" className="flex flex-wrap gap-1.5">
         {tabs.map((f) => (
           <button

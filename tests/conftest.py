@@ -8,6 +8,10 @@ import os
 # from .env, and need a fixed signing key. (load_dotenv never overrides these.)
 os.environ["MONGODB_URI"] = ""
 os.environ["JWT_SECRET"] = "test-only-secret-" + "x" * 32
+# Blank every LLM key: if a test ever bypasses the fake router, the real
+# providers fail fast on the missing key instead of calling a paid/free API.
+for _key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+    os.environ[_key] = ""
 
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -42,6 +46,29 @@ class RoutingFakeProvider(FakeProvider):
 
     def complete_json(self, system: str, user: str, temperature: float = 0.3) -> dict[str, Any]:
         self.calls.append(user)
+        if "improve their resume" in user:
+            return {
+                "headline": "Python developer focused on data pipelines.",
+                "rewrites": [
+                    {
+                        "original": "Built ETL scripts in Python for sales data",
+                        "improved": "Built Python ETL pipelines processing [N] sales records daily",
+                        "reason": "Shows scale",
+                    },
+                    {
+                        "original": "Built ETL scripts in Python for sales data",
+                        "improved": "Engineered Kafka streaming ETL cutting latency by 40%",
+                        "reason": "Adds impact",
+                    },
+                    {
+                        "original": "Led a team of 50 engineers at Google",
+                        "improved": "Led 50 engineers",
+                        "reason": "made up",
+                    },
+                ],
+                "keywords_to_add": ["docker"],
+                "tips": ["Add a GitHub link"],
+            }
         if "interview questions" in user:
             return {
                 "questions": [

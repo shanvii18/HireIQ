@@ -17,6 +17,39 @@ export interface InterviewQuestion {
   level?: string | null;
 }
 
+export interface CategoryCoverage {
+  category: string;
+  required: number;
+  matched: number;
+  on_resume: number;
+}
+
+export type CheckStatus = "pass" | "warn" | "fail";
+
+export interface HealthCheck {
+  id: string;
+  label: string;
+  status: CheckStatus;
+  detail: string;
+}
+
+export interface DeepReport {
+  categories: CategoryCoverage[];
+  keywords: { present: string[]; missing: string[]; coverage: number };
+  health: {
+    score: number;
+    word_count: number;
+    page_count: number | null;
+    sections_found: string[];
+    sections_missing: string[];
+    bullet_count: number;
+    quantified_bullets: number;
+    action_verb_bullets: number;
+    checks: HealthCheck[];
+  };
+  resume_skills: string[];
+}
+
 /** Mirrors backend/schemas.py AnalyzeResponse. */
 export interface AnalyzeResponse {
   ats_score: number;
@@ -32,6 +65,7 @@ export interface AnalyzeResponse {
   advice: string;
   questions: InterviewQuestion[];
   llm_used: string;
+  report?: DeepReport | null;
 }
 
 export class ApiError extends Error {
@@ -59,7 +93,7 @@ export function errorMessage(body: unknown, status: number): string {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
   form?: FormData;
   /** Send the signed-in user's token (default true). */
@@ -127,6 +161,70 @@ export function analyzeResume(file: File, jdText: string): Promise<AnalyzeRespon
   form.append("jd_text", jdText);
   return request<AnalyzeResponse>("/upload-analyze", { method: "POST", form });
 }
+
+// ---- student mode ----
+
+export interface ResumeMeta {
+  file_name: string;
+  uploaded_at: string;
+  page_count: number;
+  word_count: number;
+  skills: string[];
+  health_score: number;
+}
+
+export interface OpeningFit {
+  opening_id: string;
+  company_name: string;
+  title: string;
+  employment_type: string;
+  ctc_lpa: number | null;
+  eligibility: { eligible: boolean; reasons: string[] };
+  ats_score: number;
+  skill_match_percent: number;
+  cosine_score: number;
+  matched_skills: string[];
+  missing_skills: string[];
+}
+
+export interface Rewrite {
+  original: string;
+  improved: string;
+  reason: string;
+  new_skills: string[];
+  new_numbers: string[];
+  needs_review: boolean;
+}
+
+export interface OptimizeResponse {
+  headline: string;
+  rewrites: Rewrite[];
+  keywords_to_add: string[];
+  tips: string[];
+  dropped: number;
+  llm_used: string;
+}
+
+/** What a report was run against; the optimizer reuses it. */
+export type ReportTarget = { kind: "jd"; jd_text: string } | { kind: "opening"; opening_id: string };
+
+export const student = {
+  resume: () => request<ResumeMeta>("/students/me/resume"),
+  uploadResume: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<ResumeMeta>("/students/me/resume", { method: "PUT", form });
+  },
+  deleteResume: () => request<void>("/students/me/resume", { method: "DELETE" }),
+  analyzeJd: (jd_text: string) => request<AnalyzeResponse>("/students/me/analyze", { method: "POST", json: { jd_text } }),
+  compare: (opening_ids: string[]) => request<OpeningFit[]>("/students/me/compare", { method: "POST", json: { opening_ids } }),
+  openingReport: (id: string) => request<AnalyzeResponse>(`/students/me/openings/${id}/report`, { method: "POST" }),
+  optimize: (target: ReportTarget) =>
+    request<OptimizeResponse>("/students/me/optimize", {
+      method: "POST",
+      json: target.kind === "jd" ? { jd_text: target.jd_text } : { opening_id: target.opening_id },
+    }),
+};
 
 /** True if the backend answers GET /health within `timeoutMs`. Used by the top status bar. */
 export async function checkHealth(timeoutMs = 4000): Promise<boolean> {

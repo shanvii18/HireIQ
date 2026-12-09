@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
 from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
-from backend.routes import analysis, auth, placement, upload
+from backend.routes import analysis, auth, placement, students, upload
 
 settings = get_settings()
 logging.basicConfig(
@@ -50,12 +50,13 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,  # No cookies: the login token travels in the Authorization header.
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(auth.router)
 app.include_router(placement.router)
+app.include_router(students.router)
 app.include_router(analysis.router)
 app.include_router(upload.router)
 

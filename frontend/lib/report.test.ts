@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyzeResponse, InterviewQuestion } from "./api";
 import {
+  categoryRows,
+  checkTone,
   clampScore,
   filterQuestions,
   parseReport,
@@ -109,5 +111,43 @@ describe("stored report", () => {
     expect(parseReport("42")).toBeNull();
     // Before Phase 4 the raw AnalyzeResponse was stored without a wrapper.
     expect(parseReport(JSON.stringify(response()))).toBeNull();
+  });
+});
+
+describe("stored report target", () => {
+  const base = { result: response(), fileName: "cv.pdf", analyzedAt: "2026-12-09T10:00:00Z" };
+
+  it("keeps a valid title and target", () => {
+    const raw = serializeReport({ ...base, title: "SDE · Acme", target: { kind: "opening", opening_id: "abc" } });
+    expect(parseReport(raw)?.target).toEqual({ kind: "opening", opening_id: "abc" });
+    expect(parseReport(raw)?.title).toBe("SDE · Acme");
+  });
+
+  it("drops a malformed target but keeps the report", () => {
+    const raw = JSON.stringify({ ...base, target: { kind: "jd" }, title: 5 });
+    const parsed = parseReport(raw);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.target).toBeUndefined();
+    expect(parsed?.title).toBeUndefined();
+  });
+});
+
+describe("deep report helpers", () => {
+  it("maps check status to tone", () => {
+    expect(checkTone("pass")).toBe("good");
+    expect(checkTone("warn")).toBe("warn");
+    expect(checkTone("fail")).toBe("bad");
+  });
+
+  it("puts the biggest gap first and splits out extras", () => {
+    const rows = categoryRows([
+      { category: "Languages", required: 2, matched: 2, on_resume: 3 },
+      { category: "Cloud & DevOps", required: 3, matched: 0, on_resume: 0 },
+      { category: "Databases", required: 2, matched: 1, on_resume: 1 },
+      { category: "Frontend", required: 0, matched: 0, on_resume: 2 },
+      { category: "Mobile", required: 0, matched: 0, on_resume: 0 },
+    ]);
+    expect(rows.asked.map((r) => r.category)).toEqual(["Cloud & DevOps", "Databases", "Languages"]);
+    expect(rows.extra.map((r) => r.category)).toEqual(["Frontend"]);
   });
 });

@@ -3,20 +3,21 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Panel from "@/components/mc/Panel";
-import Dropzone from "@/components/mc/Dropzone";
 import { Arrow, Button } from "@/components/mc/Button";
-import { analyzeResume, ApiError } from "@/lib/api";
+import { ApiError, student } from "@/lib/api";
 import { RESULT_STORAGE_KEY, serializeReport } from "@/lib/report";
-import { MAX_JD_CHARS, validateAnalysisInput } from "@/lib/validation";
+import { MAX_JD_CHARS, MIN_JD_CHARS } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
 // What the server does while we wait. Shown as a list, not as fake progress:
 // the browser cannot see which step the server is on.
 const PIPELINE = [
-  "Read text from the PDF",
+  "Load your saved resume",
   "Extract the skills the JD asks for",
   "Score skill match + text similarity",
+  "Audit ATS keywords + resume structure",
   "Ask the LLM for SWOT, advice, questions",
+  "Save the report to this browser",
 ];
 
 /** Seconds since `running` became true. */
@@ -36,25 +37,28 @@ function useElapsed(running: boolean): number {
 
 export default function ManualAnalysisPage() {
   const router = useRouter();
-  const [file, setFile] = useState<File | null>(null);
   const [jd, setJd] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const elapsed = useElapsed(loading);
 
   const handleAnalyze = async () => {
-    const problem = validateAnalysisInput(file, jd);
-    if (problem || !file) {
-      setError(problem);
-      return;
-    }
+    const text = jd.trim();
+    if (text.length < MIN_JD_CHARS) return setError("Paste the job description first.");
+    if (text.length > MAX_JD_CHARS) return setError(`The JD is too long (max ${MAX_JD_CHARS.toLocaleString("en-US")} characters).`);
     setError(null);
     setLoading(true);
     try {
-      const result = await analyzeResume(file, jd.trim());
+      const [result, resume] = await Promise.all([student.analyzeJd(text), student.resume()]);
       localStorage.setItem(
         RESULT_STORAGE_KEY,
-        serializeReport({ result, fileName: file.name, analyzedAt: new Date().toISOString() }),
+        serializeReport({
+          result,
+          fileName: resume.file_name,
+          analyzedAt: new Date().toISOString(),
+          title: "Pasted job description",
+          target: { kind: "jd", jd_text: text },
+        }),
       );
       router.push("/student/report");
     } catch (err) {
@@ -73,20 +77,9 @@ export default function ManualAnalysisPage() {
       </p>
       <h1 className="display mt-4 text-[clamp(2.75rem,6vw,5rem)]">Run an analysis</h1>
 
-      <div className="mt-10 grid gap-4 lg:grid-cols-2">
-        <Panel index="01" title="Resume" aside={file ? "loaded" : "empty"}>
-          <Dropzone
-            file={file}
-            disabled={loading}
-            onFile={(f) => {
-              setFile(f);
-              setError(null);
-            }}
-          />
-        </Panel>
-
+      <div className="mt-10">
         <Panel
-          index="02"
+          index="01"
           title="Job description"
           aside={
             <span className={cn("num", jdChars > MAX_JD_CHARS && "text-bad")}>
@@ -103,13 +96,13 @@ export default function ManualAnalysisPage() {
             disabled={loading}
             onChange={(e) => setJd(e.target.value)}
             placeholder={"Paste the full JD here.\n\nTip: keep the 'Requirements' and 'Nice to have' sections. Lines that say must / required count double."}
-            className="min-h-56 w-full resize-y border border-line bg-bg p-4 font-mono text-[13px] leading-relaxed text-ink placeholder:text-faint focus:border-accent focus:outline-none disabled:opacity-60"
+            className="min-h-72 w-full resize-y border border-line bg-bg p-4 font-mono text-[13px] leading-relaxed text-ink placeholder:text-faint focus:border-accent focus:outline-none disabled:opacity-60"
           />
         </Panel>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-stretch">
-        <Panel index="03" title={loading ? "Running" : "Pipeline"} aside={loading ? <span className="num text-ink">{elapsed}s</span> : `${PIPELINE.length} steps`}>
+        <Panel index="02" title={loading ? "Running" : "Pipeline"} aside={loading ? <span className="num text-ink">{elapsed}s</span> : `${PIPELINE.length} steps`}>
           <ol className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {PIPELINE.map((step, i) => (
               <li key={step} className="flex gap-3 text-sm text-dim">
@@ -134,7 +127,7 @@ export default function ManualAnalysisPage() {
           <Button onClick={handleAnalyze} disabled={loading} className="h-14 w-full text-sm">
             {loading ? "Analyzing…" : <>Run analysis <Arrow /></>}
           </Button>
-          <p className="text-xs text-faint">Includes two LLM calls (run in parallel), so allow a few seconds. Your resume is processed in memory and not stored.</p>
+          <p className="text-xs text-faint">Uses the resume saved on your Student page. Includes two LLM calls in parallel, so allow a few seconds. Counts toward your hourly analysis limit.</p>
         </div>
       </div>
     </main>

@@ -1,17 +1,20 @@
-"""POST /upload-analyze : analyse an uploaded PDF resume."""
+"""POST /upload-analyze : analyse an uploaded PDF resume against pasted JD text.
+
+One-off analysis: the resume is processed in memory and not stored. Students
+who want comparisons against campus openings save a resume via /students/me/resume.
+"""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from ai_engine.parser import ResumeParseError, extract_text
-from backend.config import get_settings
 from backend.deps import AnalysisUser
 from backend.schemas import MAX_TEXT, MIN_TEXT, AnalyzeResponse, ErrorResponse
 from backend.services.analyzer_service import get_full_analysis
+from backend.uploads import read_pdf
 
 router = APIRouter(tags=["Upload"])
 
@@ -32,20 +35,8 @@ async def upload_analyze(
     _: AnalysisUser,
 ) -> AnalyzeResponse:
     """Extract text from the PDF, then run the same analysis as /analyze/."""
-    limit = get_settings().max_upload_bytes
-    # Read one byte past the limit so we can detect oversized files without
-    # loading an arbitrarily large upload into memory.
-    file_bytes = await file.read(limit + 1)
-    if len(file_bytes) > limit:
-        raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE,
-            f"File is larger than {get_settings().max_upload_mb} MB.",
-        )
-
-    try:
-        resume_text = await run_in_threadpool(extract_text, file_bytes)
-    except ResumeParseError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-
+    parsed = await read_pdf(file)
     # Scoring and LLM calls are blocking, so run them off the event loop.
-    return await run_in_threadpool(get_full_analysis, resume_text[:MAX_TEXT], jd_text)
+    return await run_in_threadpool(
+        get_full_analysis, parsed.text[:MAX_TEXT], jd_text, parsed.page_count
+    )

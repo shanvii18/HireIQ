@@ -14,6 +14,7 @@ import csv
 import json
 import platform
 import subprocess
+import sys
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import asdict
@@ -248,7 +249,12 @@ def main() -> None:
     (args.out_dir / "eval_matching.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     markdown = to_markdown(report)
     (args.out_dir / "eval_matching.md").write_text(markdown, encoding="utf-8")
-    print(markdown)
+    # Windows consoles may use cp1252, which cannot print "≥"; replace instead of crashing.
+    sys.stdout.write(
+        markdown.encode(sys.stdout.encoding or "utf-8", "replace").decode(
+            sys.stdout.encoding or "utf-8"
+        )
+    )
 
 
 if __name__ == "__main__":
