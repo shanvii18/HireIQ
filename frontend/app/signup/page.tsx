@@ -86,7 +86,10 @@ export default function SignupPage() {
           </Button>
           <p className="text-xs text-faint">
             Branch, graduating year and CGPA decide which drives you are eligible for. Recruiters see them, along with your
-            resume, only if you are eligible for their role.
+            resume, only if you are eligible for their role.{" "}
+            <Link href="/privacy" className="text-accent underline-offset-4 hover:underline">
+              How your data is used
+            </Link>
           </p>
         </div>
       </form>
