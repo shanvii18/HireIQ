@@ -198,3 +198,16 @@ def test_missing_database_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
     with TestClient(app) as c:
         res = c.post("/auth/signup", json=STUDENT)
     assert res.status_code == 503
+
+
+def test_unreachable_database_returns_503(anon_client: TestClient, monkeypatch: Any) -> None:
+    from pymongo.errors import ServerSelectionTimeoutError
+
+    from backend.repositories import users
+
+    def down(*_: Any, **__: Any) -> None:
+        raise ServerSelectionTimeoutError("no servers")
+
+    monkeypatch.setattr(users, "get_by_email", down)
+    res = anon_client.post("/auth/login", json={"email": "a@b.edu", "password": "whatever-123"})
+    assert res.status_code == 503 and res.headers["retry-after"] == "30"

@@ -45,44 +45,65 @@ Screenshots use the synthetic demo data from `scripts/seed_demo.py`; the scores 
 
 | Layer | Tools |
 |---|---|
-| Backend | Python 3.11, FastAPI, Pydantic, Uvicorn, PyMongo, PyJWT, Argon2 |
+| Backend | Python 3.11, FastAPI, Pydantic v2, Uvicorn, PyMongo, PyJWT (HS256), Argon2id |
 | Database | MongoDB Atlas (free M0); mongomock in tests |
-| NLP / ML | scikit-learn (TF-IDF), NLTK (WordNet lemmatiser) |
-| LLM | Groq (`openai/gpt-oss-120b`), Google Gemini (`gemini-2.5-flash`); OpenAI optional |
+| NLP / ML | scikit-learn, NLTK (WordNet lemmatiser), closed-form TF-IDF cosine; retrieval experiments with rank-bm25, fastembed (ONNX) and FAISS |
+| LLM | LangChain (chatbot), Groq (`openai/gpt-oss-120b`) with Google Gemini (`gemini-2.5-flash`) fallback; prompt-injection guardrails |
+| Training (notebook) | PyTorch, Hugging Face Transformers (DistilBERT), MLflow, on Google Colab |
+| Storage | boto3 against any S3 API (Supabase Storage in production, moto in tests), optional |
 | Frontend | Next.js 16, React 19, TypeScript (strict), Tailwind CSS 4 (design tokens), lucide icons |
-| Testing | pytest, pytest-cov, FastAPI TestClient (LLM calls are faked, so tests are free and offline); Vitest for frontend logic |
+| Testing | pytest (+ coverage gate 85%), FastAPI TestClient, fake LLMs (tests are offline and free); Vitest for frontend logic |
 | Quality | ruff, black, mypy (strict), ESLint, TypeScript strict |
-| DevOps | Docker (multi-stage), docker compose, GitHub Actions CI |
+| DevOps | Docker, docker compose, GitHub Actions (CI + Hugging Face deploy), Vercel |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Browser<br/>Next.js] -->|PDF + JD| API[FastAPI<br/>/upload-analyze]
-    U -->|text + JD| API2[FastAPI<br/>/analyze/]
-    API --> P[PyMuPDF<br/>extract text]
-    P --> S[Analyzer service]
-    API2 --> S
-    S --> PRE[Preprocess<br/>clean, stopwords, lemmatise]
-    PRE --> SC[Scorer<br/>skills + TF-IDF cosine]
-    S -->|parallel| R[LLM router]
-    R --> G[Groq]
-    R -. fallback .-> GM[Gemini]
-    S --> RES[AnalyzeResponse JSON]
+    subgraph Browser["Browser: Next.js on Vercel"]
+        S[Student]
+        R[Recruiter]
+        C[Coordinator]
+    end
+    S & R & C -->|JWT bearer| API
+
+    subgraph API["FastAPI on Hugging Face Space"]
+        AUTH[Auth + roles<br/>rate limits]
+        ST[Student routes]
+        RC[Recruiter routes]
+        PL[Placement routes]
+    end
+
+    ST --> SCORE[Scoring<br/>JD skills + TF-IDF]
+    RC --> RANK[Ranking<br/>eligible students only]
+    RANK --> SCORE
+    ST --> REP[Deep report<br/>keywords, health checks]
+    ST --> CHAT[Interview bot<br/>LangChain + guardrails]
+    ST & RC --> LLM[LLM router]
+    LLM --> G[Groq]
+    LLM -. fallback .-> GM[Gemini]
+    CHAT --> G
+    AUTH & ST & RC & PL --> DB[(MongoDB Atlas)]
+    ST -. optional PDF .-> OBJ[(S3 API<br/>Supabase Storage)]
+    RC -. signed link .-> OBJ
 ```
+
+Details, request flows and data model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every design choice with its trade-off: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Project structure
 
 ```
-ai_engine/      parser, preprocessing, scorer, prompts, llm_providers, llm_router
-backend/        main (app, CORS, error handler), config, schemas, routes/, services/
-frontend/       Next.js app: app/ (pages), components/mc/ (design system), lib/ (API client, report logic, validation + tests)
-tests/          pytest suite
-eval/           metrics + evaluation script
-data/eval/      labelled evaluation dataset
-results/        generated evaluation results
-.github/        CI workflow
-docs/           DECISIONS.md (design decisions)
+ai_engine/      parsing, skills, scoring, report rules, retrieval, LLM router, interview bot, guardrails
+backend/        FastAPI app: routes/, services/, repositories/, schemas, auth, rate limits, storage
+frontend/       Next.js app: app/ (pages per mode), components/ (mc/ design system), lib/ (API client + tested logic)
+tests/          pytest suite (offline: fake LLMs, mongomock, moto)
+eval/           evaluation scripts: matching, retrieval, guardrails
+data/           labelled evaluation sets (synthetic, documented)
+results/        generated results; every number in this README comes from here
+scripts/        create_user, seed_demo, bench_ranking
+notebooks/      Colab notebook: PyTorch classifier + MLflow + model card
+deploy/         Hugging Face Space card
+docs/           ARCHITECTURE, DECISIONS, DEPLOYMENT, INTERVIEW_PREP
 ```
 
 ## Run locally (Windows PowerShell)
@@ -133,7 +154,10 @@ Both images run as non-root users. The API image has a `/health` check and the f
 
 ```powershell
 python -m pytest --cov      # backend: unit + API tests, no network needed
-python -m eval.run_eval     # regenerate results/eval_matching.md
+python -m eval.run_eval          # results/eval_matching.md   (skills + ranking)
+python -m eval.run_guardrails    # results/eval_guardrails.md (chatbot input screen)
+python -m scripts.bench_ranking  # results/latency_ranking.md (recruiter ranking speed)
+python -m eval.run_retrieval     # results/eval_retrieval.md  (needs requirements-ml.txt)
 ruff check .; black --check .; mypy   # lint, format, strict types
 cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 ```
@@ -222,3 +246,11 @@ From `python -m scripts.bench_ranking` ([results/latency_ranking.md](results/lat
 | 1000 | 5826 | 1175 |
 
 Measured on one Windows laptop CPU; network time to the database is not included.
+
+## Future work
+
+- A held-out evaluation set of real (consented, anonymised) campus resumes and postings; the current sets are synthetic and small.
+- Run the classifier notebook and decide, with its numbers, whether category suggestions help staff.
+- A stored score per (resume, opening), refreshed on upload or JD edit, if batch sizes outgrow on-request ranking.
+- A shared rate-limit store (Redis) before running more than one API container.
+- A learned prompt-injection classifier as a fourth guardrail layer, measured on a new held-out set.

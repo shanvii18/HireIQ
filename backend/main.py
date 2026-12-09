@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pymongo.errors import ConnectionFailure
 
 from backend.config import get_settings
 from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
@@ -65,6 +66,16 @@ app.include_router(upload.router)
 @app.exception_handler(DatabaseNotConfiguredError)
 async def db_not_configured(request: Request, exc: DatabaseNotConfiguredError) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": "Database is not configured."})
+
+
+@app.exception_handler(ConnectionFailure)
+async def db_unreachable(request: Request, exc: ConnectionFailure) -> JSONResponse:
+    logger.error("Database unreachable: %s", type(exc).__name__)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "The database is unreachable. Please try again shortly."},
+        headers={"Retry-After": "30"},
+    )
 
 
 @app.exception_handler(Exception)
