@@ -1,6 +1,14 @@
 # HireIQ
 
+**Know your real placement readiness, not just your ATS score.**
+
 ![CI](https://github.com/shanvii18/HireIQ/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
+![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
 
 Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role and **placement coordinators** manage visiting companies, roles and recruiter logins.
 
@@ -268,4 +276,4 @@ Inference: 12.2 ms per resume on the T4, 244 ms on the Colab CPU. Caveats: one r
 
 ## Author
 
-Shanvi Verma, B.Tech CSE
+**Shanvi Verma** · B.Tech CSE '28 · [Portfolio](https://shanvi-verma.netlify.app) · [GitHub](https://github.com/shanvii18)
