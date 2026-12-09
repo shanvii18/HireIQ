@@ -18,6 +18,7 @@ from backend.schemas import MAX_TEXT, AnalyzeResponse
 from backend.services import analyzer_service
 from backend.services.analyzer_service import get_full_analysis
 from backend.services.eligibility import check_eligibility
+from backend.services.ranking import required_weights
 from backend.student_schemas import (
     CompareRequest,
     EligibilityResult,
@@ -108,7 +109,12 @@ def compare(data: CompareRequest, db: DB, user: Student) -> list[OpeningFit]:
     fits = []
     for opening_id in dict.fromkeys(data.opening_ids):  # de-duplicate, keep order
         op = get_visible_opening(db, user, opening_id)
-        scores = compute_scores(resume["text"], op["jd_text"])
+        scores = compute_scores(
+            resume["text"],
+            op["jd_text"],
+            required=required_weights(op),  # same skill list recruiters rank on
+            resume_skills=resume.get("skills"),
+        )
         eligible, reasons = check_eligibility(user, op["eligibility"])
         fits.append(
             OpeningFit(

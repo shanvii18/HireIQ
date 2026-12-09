@@ -42,17 +42,32 @@ def skill_match(
     return matched, missing, round(pct, 2)
 
 
-def compute_scores(resume_text: str, jd_text: str) -> MatchScores:
+def compute_scores(
+    resume_text: str,
+    jd_text: str,
+    *,
+    required: dict[str, int] | None = None,
+    processed_jd: str | None = None,
+    resume_skills: list[str] | None = None,
+) -> MatchScores:
     """Score a resume against a JD.
 
     1. Extract weighted required skills from the JD and skills from the resume.
     2. Weighted skill match (must-have skills count double).
     3. TF-IDF cosine similarity of the preprocessed texts.
     4. ATS score = 60% skill match + 40% cosine; cosine only if the JD names no known skills.
+
+    The keyword-only arguments let a caller that scores many resumes against one
+    JD (recruiter ranking) compute the JD side once. Passing them never changes
+    the result, only skips repeated work.
     """
-    required = extract_required_skills(jd_text)
-    matched, missing, skill_pct = skill_match(set(extract_skills(resume_text)), required)
-    cosine = get_cosine_similarity(preprocess(resume_text), preprocess(jd_text))
+    if required is None:
+        required = extract_required_skills(jd_text)
+    if processed_jd is None:
+        processed_jd = preprocess(jd_text)
+    skills = set(resume_skills) if resume_skills is not None else set(extract_skills(resume_text))
+    matched, missing, skill_pct = skill_match(skills, required)
+    cosine = get_cosine_similarity(preprocess(resume_text), processed_jd)
     ats = get_final_score(skill_pct, cosine, has_skills=bool(required))
     return MatchScores(
         ats_score=ats,

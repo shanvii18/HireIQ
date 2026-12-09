@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/shanvii18/HireIQ/actions/workflows/ci.yml/badge.svg)
 
-Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role (in build) and **placement coordinators** manage visiting companies, roles and recruiter logins.
+Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role and **placement coordinators** manage visiting companies, roles and recruiter logins.
 
 > **Status:** in active development. Live link, screenshots and measured results will be added once the deployment and evaluation phases are done. No accuracy or speed numbers are claimed until a script in this repo measures them.
 
@@ -15,6 +15,7 @@ Campus placement console with three modes: **students** check their resume again
 - Accounts with three roles (student / recruiter / coordinator): Argon2id password hashing, JWT bearer tokens, role checks on every route, students sign up themselves, staff accounts are created by a coordinator
 - **Student mode:** save one resume, then (A) analyse it against any pasted JD or (B) pick campus roles from one or more companies and see them ranked with an eligibility check. The full report adds skills by category, an ATS keyword audit (present / absent), a rule-based resume health check, SWOT and interview questions
 - **Resume optimizer:** line-by-line rewrites for a chosen job; rewrites of lines not on the resume are dropped and rewrites that add a skill or number are flagged for review
+- **Recruiter console:** for each of their company's roles: students in the batch, how many are eligible, how many can be ranked, a score histogram with the shortlist line, the top N (5-50) ranked by ATS score, search by name or roll number to see any eligible student's rank, and AI interview questions written for one candidate's resume and gaps. Ineligible students are counted but never listed
 - **Coordinator console:** add visiting companies, post openings with eligibility (branches, minimum CGPA, batch), see the skills each JD will be scored on before publishing, open/close roles, create recruiter logins per company, live counts of companies, roles, students and resumes
 - Abuse protection for a public deployment: per-user limit on analyses (each costs LLM quota) and per-IP limit on login attempts
 - MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
@@ -25,7 +26,15 @@ Campus placement console with three modes: **students** check their resume again
 
 The UI follows one small design system ("Mission Control"): near-black surfaces, one lime accent, condensed display type (Archivo) and monospace numbers (JetBrains Mono) on a thin grid. All tokens live in [frontend/app/globals.css](frontend/app/globals.css); components in [frontend/components/mc/](frontend/components/mc/).
 
-Screenshots will be added with the deployment.
+| Landing | Recruiter console |
+|---|---|
+| ![Landing page](docs/screenshots/landing.png) | ![Recruiter console](docs/screenshots/recruiter.png) |
+| **Student hub** | **Compare campus roles** |
+| ![Student hub](docs/screenshots/student-hub.png) | ![Companies and roles](docs/screenshots/student-companies.png) |
+| **Coordinator console** | **Full report** ([full page](docs/screenshots/student-report.png)) |
+| ![Coordinator console](docs/screenshots/coordinator.png) | ![Report](docs/screenshots/student-report.png) |
+
+Screenshots use the synthetic demo data from `scripts/seed_demo.py`; the scores and AI text in them are real output for that data.
 
 ## Tech stack
 
@@ -81,8 +90,11 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 Copy-Item .env.example .env      # add GROQ_API_KEY, GEMINI_API_KEY, MONGODB_URI, JWT_SECRET
 python -m scripts.create_user --name "T&P Cell" --email tnp@college.edu   # first coordinator (asks for a password)
+python -m scripts.seed_demo       # optional: synthetic demo batch (asks for a demo staff password)
 uvicorn backend.main:app --reload --port 8000
 ```
+
+Demo data: 40 synthetic students (roll numbers `DEMO-001`…), two "(demo)" companies with four roles, and two staff logins (`recruiter@demo.example.edu`, `coordinator@demo.example.edu`). Everything it creates is flagged `demo: true`; `python -m scripts.seed_demo --reset` removes exactly that and nothing else.
 
 API docs: http://localhost:8000/docs
 
@@ -134,6 +146,8 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 | POST | `/students/me/compare` | student · JSON `opening_ids` (1-8) | ranked fits + eligibility, no LLM |
 | POST | `/students/me/openings/{id}/report` | student | `AnalyzeResponse` for a campus role |
 | POST | `/students/me/optimize` | student · `jd_text` or `opening_id` | checked rewrites, keywords, tips |
+| GET | `/recruiter/openings/{id}/shortlist?top=10&q=` | recruiter (own company) or coordinator | counts, score bins, top N, search hits with rank |
+| POST | `/recruiter/openings/{id}/candidates/{student_id}/questions` | recruiter or coordinator | personalised interview questions |
 | POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` (signed in) | `AnalyzeResponse` |
 | POST | `/analyze/` | JSON: `resume_text`, `jd_text` (signed in) | `AnalyzeResponse` |
 | GET | `/health` | – | `{"status": "ok"}` |

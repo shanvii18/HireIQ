@@ -217,3 +217,33 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **What:** the last report is saved in `localStorage` along with what it was run against (`target`: pasted JD or opening id), which the optimizer reuses. A malformed saved target is dropped when read.
 - **Why:** no new collection and no extra privacy surface; a report is only useful to the student who ran it.
 - **Trade-off:** the report is not visible on another device. The `analyses` collection keeps only counts for the coordinator overview.
+
+## Phase 8 — Recruiter mode
+
+### 41. Recruiters see eligible students only
+- **What:** the shortlist lists only students who meet the opening's branch, CGPA and batch rules *and* have a resume on file. Others are counted (batch size, eligible count) but never named; searching for one returns "no eligible candidate matches", and asking for their questions returns 404.
+- **Why:** this is what the sign-up page promises students, and it limits what a recruiter account can learn about the batch.
+- **Trade-off:** a recruiter cannot spot a strong near-miss (for example CGPA 6.9 against a 7.0 cut-off); relaxing a rule is the coordinator's call.
+
+### 42. Eligibility as a MongoDB query, tested against the Python check
+- **What:** `eligibility_query()` turns the rules into a filter, so the database returns only eligible students. A parametrised test checks it agrees with `check_eligibility()` (used on the student side) on the edge cases.
+- **Why:** two copies of a rule drift apart; the test makes any drift fail CI instead of showing a student "eligible" while recruiters cannot see them.
+
+### 43. Rank on request, JD work done once
+- **What:** each shortlist request scores every eligible resume against the opening. The JD side (stored required skills, preprocessed text) is computed once per request and each resume's skills come from when it was uploaded; `compute_scores` takes these as optional inputs and returns identical numbers.
+- **Why:** no cache to invalidate when a student replaces their resume or the coordinator edits a JD; for a campus batch (hundreds of students) it is fast enough. How fast is measured, not assumed, in a later phase.
+- **Trade-off:** cost grows with batch size on every request; a stored score per (resume, opening) is the next step if measurement shows it is needed.
+- **Student compare uses the same stored skill list**, so a student and a recruiter always see the same score for the same pair.
+
+### 44. Ties broken by CGPA, then name
+- **What:** order is ATS score (high first), then CGPA (high first), then name.
+- **Why:** deterministic order means rank numbers do not change between page loads, and search ranks match the table.
+
+### 45. Questions are generated per candidate, on demand
+- **What:** the "Questions" button calls the LLM with that candidate's resume, the JD and their missing skills; it shares the per-user hourly limit.
+- **Why:** the free LLM quota is spent only on candidates a recruiter actually opens.
+
+### 46. Demo data is synthetic, marked and removable
+- **What:** `scripts/seed_demo.py` creates a fixed-seed batch of 40 students (names from a list, resumes from skill profiles, roll numbers `DEMO-…`), two "(demo)" companies and demo staff logins. Every document gets `demo: true`; `--reset` deletes by that flag only (a test checks that real data survives).
+- **Why:** a public demo needs data in every mode without using any real student's resume.
+- **Prompt rule added:** the LLM now refers to candidates by name or "the candidate" and never guesses gendered pronouns. A demo summary had guessed one from a name.
