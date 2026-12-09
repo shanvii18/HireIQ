@@ -306,3 +306,14 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **What:** the frontend on Vercel (root `frontend/`), the API as a Docker Space on Hugging Face, the database on Atlas M0. `.github/workflows/deploy-api.yml` pushes only `Dockerfile`, `requirements.txt`, `backend/` and `ai_engine/` to the Space on pushes to `main`, and skips cleanly if `HF_TOKEN` / `HF_SPACE` are not configured.
 - **Why a Space for the API:** the free Docker tier gives enough RAM for spaCy-free NLTK, scikit-learn and LangChain without a credit card; serverless functions would cold-start the Python stack on every request.
 - **Trade-offs:** the Space sleeps when idle (first request is slow); Atlas must allow `0.0.0.0/0` because the Space has no fixed IP, so the database password is the real protection; in-memory rate limits assume one container.
+
+## Phase 12 — PyTorch classifier notebook
+
+### 56. A trained model, kept out of the decision path
+- **What:** `notebooks/resume_classifier.ipynb` fine-tunes DistilBERT on the public ResumeAtlas dataset to predict a resume's job category, next to a TF-IDF + logistic regression baseline, with MLflow tracking and a generated model card.
+- **Why Colab:** fine-tuning needs a GPU; the free Colab T4 has one and the laptop does not. The notebook is the reproducible record: seed, config, split and environment are logged.
+- **Why a hand-written loop, not `Trainer`:** every step (forward, loss, backward, clip, optimiser, scheduler, AMP scaler) can be explained line by line.
+- **Why the baseline:** a transformer is only worth its size and latency if it beats a cheap linear model; the card shows both.
+- **Not used for ranking:** a category guess is useful for browsing, but rejecting people with an opaque model would be unfair and hard to explain. Shortlisting stays on the transparent score.
+- **No numbers until it runs:** the card and `metrics.json` are generated from the run; until `results/classifier/` is committed, the README and resume bullets quote nothing about this model.
+- **Column detection:** the dataset's column names are detected and printed rather than hard-coded, because they differ between dataset versions.

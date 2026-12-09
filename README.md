@@ -23,6 +23,7 @@ Campus placement console with three modes: **students** check their resume again
 - MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
 - Typed API contract (Pydantic); interactive docs at `/docs`
 - "Mission Control" frontend (Next.js + TypeScript): dark, data-dense design system with a live API status bar; the report shows how the score was computed, skill coverage, SWOT and filterable interview questions
+- **PyTorch notebook (Colab):** DistilBERT resume-category classifier vs a TF-IDF baseline, tracked in MLflow, with a generated model card ([notebooks/](notebooks/README.md)). Not run yet, so no numbers are quoted; not used for ranking
 
 ## Design
 
