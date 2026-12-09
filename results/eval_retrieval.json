@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-12-09 05:11 UTC",
+  "commit": "6a19c57",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel, Python 3.11.9",
+  "model": "BAAI/bge-small-en-v1.5",
+  "dataset": {
+    "jds": 10,
+    "resumes": 30,
+    "pairs": 80
+  },
+  "ranking": {
+    "tfidf_cosine": {
+      "description": "TF-IDF cosine",
+      "precision_at_3": 0.9333,
+      "ndcg_at_5": 0.9617,
+      "mrr": 1.0
+    },
+    "bm25": {
+      "description": "BM25 (Okapi) over the 30 resumes",
+      "precision_at_3": 0.9333,
+      "ndcg_at_5": 0.9559,
+      "mrr": 1.0
+    },
+    "dense": {
+      "description": "Dense cosine, BAAI/bge-small-en-v1.5",
+      "precision_at_3": 0.9,
+      "ndcg_at_5": 0.9469,
+      "mrr": 1.0
+    },
+    "rrf_bm25_dense": {
+      "description": "RRF of BM25 + dense",
+      "precision_at_3": 0.9667,
+      "ndcg_at_5": 0.9618,
+      "mrr": 1.0
+    },
+    "hybrid_ats": {
+      "description": "Current API: 0.6 skill match + 0.4 TF-IDF",
+      "precision_at_3": 0.9667,
+      "ndcg_at_5": 0.9625,
+      "mrr": 1.0
+    },
+    "skill_plus_dense": {
+      "description": "0.6 skill match + 0.4 dense cosine",
+      "precision_at_3": 0.9667,
+      "ndcg_at_5": 0.9554,
+      "mrr": 1.0
+    },
+    "rrf_skill_dense": {
+      "description": "RRF of skill match + dense",
+      "precision_at_3": 0.9667,
+      "ndcg_at_5": 0.974,
+      "mrr": 1.0
+    }
+  },
+  "open_retrieval_recall_at_5": {
+    "tfidf_cosine": 1.0,
+    "bm25": 1.0,
+    "dense": 1.0,
+    "rrf_bm25_dense": 1.0
+  },
+  "latency_ms_per_query_30_resumes": {
+    "tfidf_cosine": 2.38,
+    "bm25": 0.73,
+    "dense": 29.73,
+    "rrf_bm25_dense": 33.13
+  },
+  "embed_ms_per_resume": 38.4
+}

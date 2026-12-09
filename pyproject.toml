@@ -43,5 +43,5 @@ strict = true
 files = ["ai_engine", "backend", "eval", "scripts"]
 
 [[tool.mypy.overrides]]
-module = ["fitz", "fitz.*", "sklearn.*", "nltk", "nltk.*"]
+module = ["fitz", "fitz.*", "sklearn.*", "nltk", "nltk.*", "fastembed", "fastembed.*", "faiss", "rank_bm25", "mongomock"]
 ignore_missing_imports = true

@@ -156,7 +156,8 @@ Errors: `400` unreadable/non-PDF file, `401` not signed in, `403` wrong role, `4
 
 ## Known limitations (next phases)
 
-- TF-IDF is fitted on just two documents; a later phase adds embeddings and hybrid search.
+- The evaluation set is small and synthetic (see Results); a held-out set of real postings and resumes is the most valuable next step.
+- Recruiter ranking scores every eligible resume on each request; fine for a campus batch (see latency below), a stored score per (resume, opening) would be needed for much larger pools.
 - Rate limits are kept in process memory (fine for one server; several servers would need a shared store such as Redis).
 - Not deployed yet.
 
@@ -174,3 +175,29 @@ All numbers come from `python -m eval.run_eval` (full table: [results/eval_match
 | **Current (0.6 JD skills + 0.4 TF-IDF)** | **0.963** | **0.967** | **0.960** |
 
 What this honestly shows: reading the skills from the JD is the big improvement; adding TF-IDF did not help further on this data. Skill-extraction F1 (0.995) is **not** quoted as an achievement because the JDs, taxonomy and gold labels were written by the same author; a held-out set of real job postings is needed for that.
+
+### Embeddings and hybrid retrieval vs TF-IDF
+
+From `python -m eval.run_retrieval` (needs `pip install -r requirements-ml.txt`; full tables: [results/eval_retrieval.md](results/eval_retrieval.md)). Dense model: `BAAI/bge-small-en-v1.5` via fastembed (ONNX, CPU); BM25 via rank-bm25; vectors in a FAISS flat index.
+
+| Method | nDCG@5 | P@3 |
+|---|---|---|
+| TF-IDF cosine | 0.962 | 0.933 |
+| BM25 | 0.956 | 0.933 |
+| Dense embeddings | 0.947 | 0.900 |
+| RRF(BM25, dense) | 0.962 | 0.967 |
+| **Current API** (0.6 skills + 0.4 TF-IDF) | **0.963** | **0.967** |
+| RRF(skills, dense) | 0.974 | 0.967 |
+
+On 10 JDs these differences are within one ranking swap, so embeddings showed **no measurable gain** here. The API keeps TF-IDF: equally good on this data, faster per query on this machine, and no 70 MB model to ship. The retrieval code and the comparison stay in the repo so the question can be re-asked when real data exists.
+
+### Recruiter ranking latency
+
+From `python -m scripts.bench_ranking` ([results/latency_ranking.md](results/latency_ranking.md)): time to rank a batch in memory, before and after replacing the per-pair scikit-learn TF-IDF with an equivalent closed-form version (a test checks they agree on every eval pair).
+
+| Students ranked | Before (ms) | After (ms) |
+|---|---|---|
+| 200 | 1103 | 182 |
+| 1000 | 5826 | 1175 |
+
+Measured on one Windows laptop CPU; network time to the database is not included.

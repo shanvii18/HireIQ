@@ -6,10 +6,9 @@ All scores are on a 0-100 scale and returned as plain Python floats
 
 from __future__ import annotations
 
+import math
 import re
-
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+from collections import Counter
 
 SKILL_WEIGHT = 0.6
 COSINE_WEIGHT = 0.4
@@ -51,16 +50,36 @@ def weighted_match(
     return matched, missing, round(matched_weight / total_weight * 100, 2)
 
 
+# A word starts with a letter/digit and may contain . + # (keeps "c++", "node.js").
+TOKEN_PATTERN = re.compile(r"(?u)\b\w[\w.+#]*")
+
+# With exactly two documents a term occurs in one or both, so scikit-learn's
+# smoothed idf, ln((1 + n) / (1 + df)) + 1 with n = 2, takes only two values.
+_IDF_ONE_DOC = math.log(3 / 2) + 1
+_IDF_BOTH = 1.0
+
+
+def _tfidf(counts: Counter[str], other: Counter[str]) -> dict[str, float]:
+    return {t: c * (_IDF_BOTH if t in other else _IDF_ONE_DOC) for t, c in counts.items()}
+
+
 def get_cosine_similarity(resume_text: str, jd_text: str) -> float:
-    """TF-IDF cosine similarity between resume and JD, 0-100."""
-    if not resume_text.strip() or not jd_text.strip():
+    """TF-IDF cosine similarity between resume and JD, 0-100.
+
+    Computes exactly what scikit-learn's TfidfVectorizer (default settings,
+    TOKEN_PATTERN) + cosine_similarity give for these two documents, without
+    fitting a vectorizer per pair, which matters when a recruiter ranks a
+    whole batch (measured in results/latency_ranking.md).
+    tests/test_scorer_equivalence.py checks the two agree.
+    """
+    a = Counter(TOKEN_PATTERN.findall(resume_text.lower()))
+    b = Counter(TOKEN_PATTERN.findall(jd_text.lower()))
+    if not a or not b:
         return 0.0
-    # A word starts with a letter/digit and may contain . + # (keeps "c++", "node.js").
-    # Ruff S106 false positive: "token" means a word token here, not a secret.
-    vectorizer = TfidfVectorizer(token_pattern=r"(?u)\b\w[\w.+#]*")  # noqa: S106
-    vectors = vectorizer.fit_transform([resume_text, jd_text])
-    score = float(cosine_similarity(vectors[0], vectors[1])[0][0])
-    return round(score * 100, 2)
+    va, vb = _tfidf(a, b), _tfidf(b, a)
+    dot = sum(w * vb[t] for t, w in va.items() if t in vb)
+    norm = math.sqrt(sum(w * w for w in va.values())) * math.sqrt(sum(w * w for w in vb.values()))
+    return round(dot / norm * 100, 2)
 
 
 def get_final_score(match_percent: float, cosine_score: float, has_skills: bool = True) -> float:

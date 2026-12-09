@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-09 05:11 UTC",
+  "commit": "6a19c57",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel, Python 3.11.9",
+  "repeats": 5,
+  "rows": [
+    {
+      "students": 50,
+      "before_ms": 264.7,
+      "after_ms": 43.7,
+      "speedup": 6.1
+    },
+    {
+      "students": 200,
+      "before_ms": 1102.8,
+      "after_ms": 181.9,
+      "speedup": 6.1
+    },
+    {
+      "students": 500,
+      "before_ms": 2930.1,
+      "after_ms": 491.6,
+      "speedup": 6.0
+    },
+    {
+      "students": 1000,
+      "before_ms": 5826.3,
+      "after_ms": 1175.0,
+      "speedup": 5.0
+    }
+  ]
+}

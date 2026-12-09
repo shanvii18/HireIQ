@@ -247,3 +247,19 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **What:** `scripts/seed_demo.py` creates a fixed-seed batch of 40 students (names from a list, resumes from skill profiles, roll numbers `DEMO-…`), two "(demo)" companies and demo staff logins. Every document gets `demo: true`; `--reset` deletes by that flag only (a test checks that real data survives).
 - **Why:** a public demo needs data in every mode without using any real student's resume.
 - **Prompt rule added:** the LLM now refers to candidates by name or "the candidate" and never guesses gendered pronouns. A demo summary had guessed one from a name.
+
+## Phase 9 — Retrieval experiments and ranking speed
+
+### 47. Embeddings measured, not shipped
+- **What:** `ai_engine/retrieval.py` adds BM25 (rank-bm25), dense embeddings (`BAAI/bge-small-en-v1.5` through fastembed) in a FAISS flat index, and reciprocal rank fusion. `eval/run_retrieval.py` compares them with TF-IDF and the current score on the labelled set, plus open retrieval over all 30 resumes and latency.
+- **Result:** no method beat the current score by more than one ranking swap on 10 JDs (see `results/eval_retrieval.md`). Dense embeddings alone were slightly worse.
+- **Decision:** the API keeps TF-IDF. Shipping a model that was not shown to help would add memory and cold-start time on the free host for no measured benefit. This is the honest interview answer: the experiment was run, the data did not justify the change.
+- **Why fastembed, not sentence-transformers:** it runs the same model through ONNX Runtime on CPU, so there is no PyTorch download (about 1 GB). It is an optional dependency (`requirements-ml.txt`); CI and the app do not need it.
+- **Why FAISS flat (exact) search:** with hundreds or thousands of resumes exact search is fast; approximate indexes (IVF/HNSW) only pay off at far larger scale.
+- **Why RRF:** BM25 scores and cosine similarities are on different scales; fusing by rank avoids tuning a weight between them.
+
+### 48. Closed-form TF-IDF cosine instead of fitting scikit-learn per pair
+- **What:** with two documents, scikit-learn's smoothed idf takes only two values (term in one document or in both), so the TF-IDF cosine can be computed with two `Counter`s. `ai_engine/scorer.py` does that.
+- **Why:** profiling the recruiter ranking showed TF-IDF was about 80% of the time per resume (each call built and fitted a `TfidfVectorizer`). After the change, ranking is about 5-6x faster end to end (`results/latency_ranking.md`).
+- **Safety:** `tests/test_scorer_equivalence.py` keeps the scikit-learn version as a reference and checks they agree on every eval pair and on 300 random texts; the eval results are identical before and after.
+- **Trade-off:** the formula is ours to maintain now. It is twenty lines, and the test catches any drift.

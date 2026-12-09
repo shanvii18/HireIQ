@@ -1,0 +1,6 @@
+# Optional: retrieval experiments (eval/run_retrieval.py, ai_engine/retrieval.py).
+# Not needed to run the app or the main test suite. CPU only, no PyTorch.
+-r requirements.txt
+fastembed==0.9.1
+faiss-cpu==1.16.1
+rank-bm25==0.2.2
