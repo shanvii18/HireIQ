@@ -12,12 +12,12 @@ Every number below comes from a script you can re-run in this repo (source in br
 - Benchmarked **BM25**, dense embeddings (bge-small + **FAISS**) and reciprocal rank fusion against the production scorer. Dense retrieval brought no measurable gain (nDCG@5 0.947 vs 0.963), so I kept the lighter TF-IDF model. [`eval/run_retrieval.py`]
 - Built a **LangChain** mock-interview chatbot (Groq with a Gemini fallback) with layered prompt-injection guardrails: an input screen, untrusted-data prompt blocks, and a canary output check. On 80 labelled messages the input screen scored **precision 0.967, recall 0.725 and a 2.5% false-positive rate**. [`eval/run_guardrails.py`]
 - Wrote **183 backend tests (89% coverage, CI gate at 85%)** and 63 frontend tests, using mongomock, moto (S3) and fake LLMs so CI needs no secrets. CI runs on GitHub Actions with ruff, mypy (strict) and ESLint.
-- Fine-tuned **DistilBERT** in **PyTorch** with a hand-written training loop (mixed precision, warm-up, gradient clipping) and tracked runs with **MLflow** against a TF-IDF + logistic regression baseline. *Add accuracy and macro-F1 only after running the notebook; the numbers will be in `results/classifier/metrics.json`.*
+- Fine-tuned **DistilBERT** in **PyTorch** with a hand-written training loop (mixed precision, warm-up, gradient clipping) to classify resumes into 43 job categories. It reached **0.867 macro-F1 vs 0.796** for a TF-IDF + logistic regression baseline on 1,813 held-out resumes, with both runs tracked in **MLflow**. [`notebooks/resume_classifier.ipynb`, `results/classifier/metrics.json`]
 
 ## ATS keywords
 Python, FastAPI, REST API, Pydantic, TypeScript, React, Next.js, Tailwind CSS, MongoDB, NoSQL, JWT, OAuth2 bearer, Argon2, RBAC, scikit-learn, TF-IDF, NLP, information retrieval, BM25, embeddings, FAISS, vector search, LLM, Generative AI, LangChain, prompt engineering, prompt-injection defense, Groq, Gemini, PyTorch, Transformers, Hugging Face, MLflow, model evaluation, nDCG, precision/recall, pytest, Vitest, unit testing, CI/CD, GitHub Actions, Docker, boto3, S3 API, Vercel, ruff, mypy.
 
 ## Don't claim
-- Real-world accuracy: every evaluation set is synthetic.
+- Real-world accuracy: the matching, retrieval and guardrail sets are synthetic. The classifier's numbers are on a public dataset, not on campus resumes.
 - AWS: storage uses the S3 API through boto3 with a configurable endpoint (Supabase Storage), not AWS.
 - User counts or production traffic: there are none yet.

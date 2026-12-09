@@ -49,7 +49,14 @@ Fakes at each boundary: fake providers and LangChain fake models for LLMs, mongo
 Code checks every rewrite, not just the prompt. A rewrite whose "original" line is not actually on the resume is dropped. A rewrite that adds a skill or a number not on the resume is shown with a Review warning. `[X]` placeholders are allowed for metrics only the student knows. The first live run replaced a real "40%" with "[X%]", so I added a rule to keep existing numbers. *(ai_engine/optimizer.py, decision 39)*
 
 ### 14. You trained a PyTorch model. What does it do and why isn't it in the product?
-The Colab notebook fine-tunes DistilBERT to predict a resume's job category on the public ResumeAtlas dataset. It uses a hand-written training loop (AdamW, warm-up, gradient clipping, mixed precision), a TF-IDF + logistic regression baseline, MLflow tracking, and a model card generated from the run. It is not used for ranking, because rejecting people with an opaque model is unfair and hard to explain. *Only quote its numbers once `results/classifier/` exists.* *(notebooks/README.md, decision 56)*
+The Colab notebook fine-tunes DistilBERT to predict a resume's job category on the public ResumeAtlas dataset. It uses a hand-written training loop (AdamW, warm-up, gradient clipping, mixed precision), a TF-IDF + logistic regression baseline, MLflow tracking, and a model card generated from the run. On 1,813 held-out test resumes in 43 categories it reached **0.872 accuracy and 0.867 macro-F1**, against 0.795 and 0.796 for the baseline. Training took 187 s on a free T4. It is not used for ranking, because rejecting people with an opaque model is unfair and hard to explain.
+
+Caveats to volunteer:
+- One seed only.
+- 86% of resumes were cut at 256 tokens, which is the next thing I would test.
+- The weakest classes are ones that overlap: Management vs PMO, and React vs Java/Python developer.
+
+*(results/classifier/MODEL_CARD.md, decision 56)*
 
 ### 15. What would you change to serve 100× more users?
 In order:

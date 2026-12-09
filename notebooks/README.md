@@ -2,7 +2,7 @@
 
 ## `resume_classifier.ipynb`: PyTorch resume-category classifier
 
-[Open in Colab](https://colab.research.google.com/github/shanvii18/HireIQ/blob/main/notebooks/resume_classifier.ipynb) (works once the notebook is on `main`).
+[Open in Colab](https://colab.research.google.com/github/shanvii18/HireIQ/blob/main/notebooks/resume_classifier.ipynb) (works once the notebook is on `main`; before that, swap `main` for `phase-13-docs` in the link).
 
 What it does, in order:
 1. Loads the public [ResumeAtlas](https://huggingface.co/datasets/ahmedheakl/resume-atlas) dataset and prints its columns. Column names are detected, not assumed; check the printout.
@@ -24,4 +24,4 @@ What it does, in order:
 5. Commit `results/classifier/` (the `mlruns.zip` inside is optional; leave it out if large).
 
 ### Status
-**Not run yet.** No accuracy, F1 or latency for this model is claimed anywhere in the repo until `results/classifier/metrics.json` exists. The classifier is not used by the API: HireIQ's ranking stays the transparent skill-match score (see docs/DECISIONS.md, decision 56).
+**Run once on a free Colab T4 (2026-12-09).** Results are in [`results/classifier/`](../results/classifier/MODEL_CARD.md): on the test set, DistilBERT got accuracy 0.872 and macro-F1 0.867, against 0.795 and 0.796 for the TF-IDF baseline (one seed; 86% of test resumes were longer than the 256-token limit). The classifier is not used by the API: HireIQ's ranking stays the transparent skill-match score (see docs/DECISIONS.md, decision 56).

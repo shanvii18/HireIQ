@@ -23,7 +23,7 @@ Campus placement console with three modes: **students** check their resume again
 - MongoDB Atlas (free M0) via PyMongo; tests use an in-memory mock, never the real database
 - Typed API contract (Pydantic); interactive docs at `/docs`
 - "Mission Control" frontend (Next.js + TypeScript): dark, data-dense design system with a live API status bar; the report shows how the score was computed, skill coverage, SWOT and filterable interview questions
-- **PyTorch notebook (Colab):** DistilBERT resume-category classifier vs a TF-IDF baseline, tracked in MLflow, with a generated model card ([notebooks/](notebooks/README.md)). Not run yet, so no numbers are quoted; not used for ranking
+- **PyTorch notebook (Colab):** DistilBERT resume-category classifier vs a TF-IDF baseline, tracked in MLflow, with a generated model card ([notebooks/](notebooks/README.md)). Test macro-F1 0.867 vs 0.796 for the baseline on a public dataset; not used for ranking
 
 ## Design
 
@@ -247,10 +247,21 @@ From `python -m scripts.bench_ranking` ([results/latency_ranking.md](results/lat
 
 Measured on one Windows laptop CPU; network time to the database is not included.
 
+### Resume category classifier (PyTorch, Colab)
+
+From `notebooks/resume_classifier.ipynb`, run once on a free Colab T4 ([model card](results/classifier/MODEL_CARD.md), [metrics.json](results/classifier/metrics.json), [per-class report](results/classifier/classification_report.txt), [confusion matrix](results/classifier/confusion_matrix.png)). Data: the public ResumeAtlas dataset, 12,084 resumes in 43 categories after cleaning, stratified 70/15/15 split, test set used once.
+
+| Model (test set, 1,813 resumes) | Accuracy | Macro-F1 | Training time (T4) |
+|---|---|---|---|
+| TF-IDF + logistic regression | 0.795 | 0.796 | 97 s |
+| **DistilBERT, fine-tuned 3 epochs** | **0.872** | **0.867** | 187 s |
+
+Inference: 12.2 ms per resume on the T4, 244 ms on the Colab CPU. Caveats: one run with one seed; inputs cut to 256 tokens (86% of test resumes were longer); the dataset is not Indian campus resumes. The model is **not** used for ranking (see decision 56); it shows the PyTorch/MLflow workflow and could later suggest categories to staff.
+
 ## Future work
 
 - A held-out evaluation set of real (consented, anonymised) campus resumes and postings; the current sets are synthetic and small.
-- Run the classifier notebook and decide, with its numbers, whether category suggestions help staff.
+- Decide, with staff, whether the classifier's category suggestions help them browse resumes, and measure it on consented campus resumes first.
 - A stored score per (resume, opening), refreshed on upload or JD edit, if batch sizes outgrow on-request ranking.
 - A shared rate-limit store (Redis) before running more than one API container.
 - A learned prompt-injection classifier as a fourth guardrail layer, measured on a new held-out set.

@@ -316,4 +316,6 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Why the baseline:** a transformer is only worth its size and latency if it beats a cheap linear model; the card shows both.
 - **Not used for ranking:** a category guess is useful for browsing, but rejecting people with an opaque model would be unfair and hard to explain. Shortlisting stays on the transparent score.
 - **No numbers until it runs:** the card and `metrics.json` are generated from the run; until `results/classifier/` is committed, the README and resume bullets quote nothing about this model.
+- **Result (run 2026-12-09, Colab T4):** test macro-F1 0.867 for DistilBERT vs 0.796 for TF-IDF + logistic regression. The gap is larger than single-seed noise is likely to explain, but it is still one run. Decision unchanged: the model stays out of ranking.
+- **MLflow store:** MLflow 3 refuses the plain-folder tracking store, so the notebook logs to a SQLite file inside `mlruns/`; database and artifacts are exported together as `mlruns.zip`.
 - **Column detection:** the dataset's column names are detected and printed rather than hard-coded, because they differ between dataset versions.
