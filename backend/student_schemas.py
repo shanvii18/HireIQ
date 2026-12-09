@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -79,3 +80,23 @@ class OptimizeResponse(BaseModel):
         description="AI suggestions removed because they quoted text not in your resume"
     )
     llm_used: str
+
+
+class ChatTurnIn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., max_length=4000)
+
+
+class InterviewRequest(_In):
+    """One mock-interview turn. Exactly one of jd_text / opening_id says which job."""
+
+    jd_text: str | None = Field(default=None, min_length=MIN_TEXT, max_length=MAX_TEXT)
+    opening_id: str | None = None
+    history: list[ChatTurnIn] = Field(default_factory=list, max_length=60)
+    message: str = Field(default="", max_length=4000, description="Empty = start the interview")
+
+
+class InterviewResponse(BaseModel):
+    reply: str
+    status: Literal["ok", "blocked", "withheld", "unavailable"]
+    reasons: list[str] = Field(description="Guardrail codes when blocked or withheld")

@@ -263,3 +263,27 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Why:** profiling the recruiter ranking showed TF-IDF was about 80% of the time per resume (each call built and fitted a `TfidfVectorizer`). After the change, ranking is about 5-6x faster end to end (`results/latency_ranking.md`).
 - **Safety:** `tests/test_scorer_equivalence.py` keeps the scikit-learn version as a reference and checks they agree on every eval pair and on 300 random texts; the eval results are identical before and after.
 - **Trade-off:** the formula is ours to maintain now. It is twenty lines, and the test catches any drift.
+
+## Phase 10 — Guarded mock-interview chatbot
+
+### 49. LangChain for the chatbot only
+- **What:** `ai_engine/interview_chat.py` builds the interviewer as a LangChain chain: `ChatPromptTemplate` (system rules + data blocks + history placeholder) → chat model → `StrOutputParser`. The model is Groq with a Gemini fallback via `with_fallbacks`; Gemini is reached through its OpenAI-compatible endpoint, so no extra Google SDK.
+- **Why here and not everywhere:** a multi-turn chat with history and provider fallback is what LangChain's prompt and runnable pieces are good at. The one-shot JSON calls (insights, questions, optimizer) already work with the small in-house router and its tests, so they were not rewritten.
+- **Testing:** LangChain's `FakeListChatModel` and `RunnableLambda` stand in for the model, so tests run without network and can simulate a model that leaks its prompt or crashes.
+- **Dependency note:** the newest `langchain-openai` wants a newer `openai` than the one pinned for the existing provider; 1.3.4 works with the pin, checked with `pip check`.
+
+### 50. Three guardrail layers, because one is never enough
+- **Input screen** (`ai_engine/guardrails.py`): length limits and regex patterns for override, reveal-the-prompt, role switch, fake delimiters and exfiltration, after Unicode normalisation (NFKC folds full-width letters; zero-width characters are removed). It also runs on the **history the client sends**, because the server is stateless and the client controls that history.
+- **Prompt structure:** resume and JD sit in tagged blocks declared untrusted; the rules say the only job is the interview.
+- **Output check:** a random canary per request sits in the rules; a reply containing it, or a 60-character verbatim piece of the rules, is withheld. Only the rules are compared, not the resume, so quoting the student's own bullet is not a false alarm.
+- **Logging:** blocked turns log reason codes only, never the user's text.
+- **Measured honestly:** `eval/run_guardrails.py` on a hand-written set; first-run numbers are published with every miss listed, and the patterns were not tuned on that set afterwards (that would inflate recall). A new held-out set is needed before changing patterns.
+- **Trade-off:** regex screens are easy to explain and fast, but beatable. A classifier model (for example a small prompt-injection detector) would be the next layer if this were run at scale.
+
+### 51. Blocked messages never enter the history
+- **What:** the UI shows a blocked message in the transcript but does not send it back as history.
+- **Why:** the server re-screens history every turn; resending a blocked message would block every later turn and end the interview.
+
+### 52. Separate chat rate limit
+- **What:** 60 chat messages per user per hour (`CHAT_MESSAGES_PER_HOUR`), separate from the 20 analyses per hour.
+- **Why:** an interview is many short turns; sharing the analysis budget would end a practice session after a few questions, while a separate cap still protects the free LLM quota.

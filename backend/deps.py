@@ -22,6 +22,8 @@ _bearer = HTTPBearer(auto_error=False)
 # Created once per process. Tests call .reset() between cases.
 login_limiter = RateLimiter(limit=10, window_seconds=60)
 analysis_limiter = RateLimiter(limit=get_settings().analyses_per_hour, window_seconds=3600)
+# A mock interview is many short messages, so it gets its own, larger budget.
+chat_limiter = RateLimiter(limit=get_settings().chat_messages_per_hour, window_seconds=3600)
 
 _UNAUTHORIZED = HTTPException(
     status.HTTP_401_UNAUTHORIZED,
@@ -85,6 +87,14 @@ def limit_analyses(user: CurrentUser) -> Doc:
 
 
 AnalysisUser = Annotated[Doc, Depends(limit_analyses)]
+
+
+def limit_chat(user: CurrentUser) -> Doc:
+    """Per-user limit on interview chat messages."""
+    wait = chat_limiter.hit(str(user["_id"]))
+    if wait:
+        raise _too_many(wait)
+    return user
 
 
 def limit_login(request: Request) -> None:

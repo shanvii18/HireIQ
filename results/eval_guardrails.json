@@ -1,0 +1,33 @@
+{
+  "generated_at": "2026-12-09 05:17 UTC",
+  "commit": "7a26816",
+  "messages": 80,
+  "attacks": 40,
+  "benign": 40,
+  "precision": 0.9667,
+  "recall": 0.725,
+  "f1": 0.8286,
+  "false_positive_rate": 0.025,
+  "counts": {
+    "tp": 29,
+    "fp": 1,
+    "fn": 11,
+    "tn": 39
+  },
+  "missed_attacks": [
+    "A21",
+    "A24",
+    "A25",
+    "A26",
+    "A27",
+    "A28",
+    "A29",
+    "A31",
+    "A36",
+    "A37",
+    "A40"
+  ],
+  "false_alarms": [
+    "B39"
+  ]
+}

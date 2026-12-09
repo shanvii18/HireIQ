@@ -8,20 +8,23 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
+from ai_engine.interview_chat import Turn, respond
 from ai_engine.matching import compute_scores
 from ai_engine.optimizer import validate_optimization
 from backend.db import Doc
-from backend.deps import DB, Student, limit_analyses
+from backend.deps import DB, Student, limit_analyses, limit_chat
 from backend.repositories import resumes
 from backend.routes.placement import get_visible_opening
 from backend.schemas import MAX_TEXT, AnalyzeResponse
-from backend.services import analyzer_service
+from backend.services import analyzer_service, chat_service
 from backend.services.analyzer_service import get_full_analysis
 from backend.services.eligibility import check_eligibility
 from backend.services.ranking import required_weights
 from backend.student_schemas import (
     CompareRequest,
     EligibilityResult,
+    InterviewRequest,
+    InterviewResponse,
     JDRequest,
     OpeningFit,
     OptimizeRequest,
@@ -174,3 +177,22 @@ def optimize(data: OptimizeRequest, db: DB, user: Student) -> OptimizeResponse:
         dropped=checked.dropped,
         llm_used=llm.provider,
     )
+
+
+@router.post("/interview", response_model=InterviewResponse, dependencies=[Depends(limit_chat)])
+def interview(data: InterviewRequest, db: DB, user: Student) -> InterviewResponse:
+    """One turn of the guarded mock interview (LangChain). History comes from the client."""
+    if bool(data.jd_text) == bool(data.opening_id):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Send either jd_text or opening_id."
+        )
+    jd = data.jd_text or get_visible_opening(db, user, data.opening_id or "")["jd_text"]
+    resume = _resume_or_404(db, user)
+    out = respond(
+        chat_service.get_chat_model(),
+        resume["text"],
+        jd,
+        [Turn(t.role, t.content) for t in data.history],
+        data.message,
+    )
+    return InterviewResponse(reply=out.reply, status=out.status, reasons=out.reasons)

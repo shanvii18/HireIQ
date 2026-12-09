@@ -87,9 +87,14 @@ function Report({ report }: { report: StoredReport }) {
             New analysis
           </ButtonLink>
           {report.target && (
-            <ButtonLink href="/student/optimize">
-              Optimize my resume <Arrow />
-            </ButtonLink>
+            <>
+              <ButtonLink href="/student/interview" variant="ghost">
+                Mock interview
+              </ButtonLink>
+              <ButtonLink href="/student/optimize">
+                Optimize my resume <Arrow />
+              </ButtonLink>
+            </>
           )}
         </div>
       </div>

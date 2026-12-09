@@ -33,6 +33,7 @@ class Settings:
     jwt_expire_minutes: int = 480
     # Per-user limit on analyses (each one costs LLM quota).
     analyses_per_hour: int = 20
+    chat_messages_per_hour: int = 60
 
     @property
     def max_upload_bytes(self) -> int:
@@ -57,4 +58,5 @@ def get_settings() -> Settings:
         jwt_secret=jwt_secret,
         jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "480")),
         analyses_per_hour=int(os.getenv("ANALYSES_PER_HOUR", "20")),
+        chat_messages_per_hour=int(os.getenv("CHAT_MESSAGES_PER_HOUR", "60")),
     )

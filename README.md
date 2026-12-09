@@ -15,6 +15,7 @@ Campus placement console with three modes: **students** check their resume again
 - Accounts with three roles (student / recruiter / coordinator): Argon2id password hashing, JWT bearer tokens, role checks on every route, students sign up themselves, staff accounts are created by a coordinator
 - **Student mode:** save one resume, then (A) analyse it against any pasted JD or (B) pick campus roles from one or more companies and see them ranked with an eligibility check. The full report adds skills by category, an ATS keyword audit (present / absent), a rule-based resume health check, SWOT and interview questions
 - **Resume optimizer:** line-by-line rewrites for a chosen job; rewrites of lines not on the resume are dropped and rewrites that add a skill or number are flagged for review
+- **Mock interview chatbot (LangChain):** a guarded interviewer that asks one question at a time from the student's resume and the chosen job, with feedback on each answer. Three guardrail layers: an input screen for prompt-injection patterns (also applied to the history the browser sends back), untrusted-data prompt structure, and an output check with a secret canary
 - **Recruiter console:** for each of their company's roles: students in the batch, how many are eligible, how many can be ranked, a score histogram with the shortlist line, the top N (5-50) ranked by ATS score, search by name or roll number to see any eligible student's rank, and AI interview questions written for one candidate's resume and gaps. Ineligible students are counted but never listed
 - **Coordinator console:** add visiting companies, post openings with eligibility (branches, minimum CGPA, batch), see the skills each JD will be scored on before publishing, open/close roles, create recruiter logins per company, live counts of companies, roles, students and resumes
 - Abuse protection for a public deployment: per-user limit on analyses (each costs LLM quota) and per-IP limit on login attempts
@@ -31,8 +32,10 @@ The UI follows one small design system ("Mission Control"): near-black surfaces,
 | ![Landing page](docs/screenshots/landing.png) | ![Recruiter console](docs/screenshots/recruiter.png) |
 | **Student hub** | **Compare campus roles** |
 | ![Student hub](docs/screenshots/student-hub.png) | ![Companies and roles](docs/screenshots/student-companies.png) |
-| **Coordinator console** | **Full report** ([full page](docs/screenshots/student-report.png)) |
-| ![Coordinator console](docs/screenshots/coordinator.png) | ![Report](docs/screenshots/student-report.png) |
+| **Mock interview (guarded)** | **Coordinator console** |
+| ![Mock interview](docs/screenshots/interview.png) | ![Coordinator console](docs/screenshots/coordinator.png) |
+| **Full report** ([full page](docs/screenshots/student-report.png)) | |
+| ![Report](docs/screenshots/student-report.png) | |
 
 Screenshots use the synthetic demo data from `scripts/seed_demo.py`; the scores and AI text in them are real output for that data.
 
@@ -146,6 +149,7 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run build
 | POST | `/students/me/compare` | student · JSON `opening_ids` (1-8) | ranked fits + eligibility, no LLM |
 | POST | `/students/me/openings/{id}/report` | student | `AnalyzeResponse` for a campus role |
 | POST | `/students/me/optimize` | student · `jd_text` or `opening_id` | checked rewrites, keywords, tips |
+| POST | `/students/me/interview` | student · `jd_text` or `opening_id`, `history`, `message` | interviewer reply + guardrail status |
 | GET | `/recruiter/openings/{id}/shortlist?top=10&q=` | recruiter (own company) or coordinator | counts, score bins, top N, search hits with rank |
 | POST | `/recruiter/openings/{id}/candidates/{student_id}/questions` | recruiter or coordinator | personalised interview questions |
 | POST | `/upload-analyze` | multipart: `file` (PDF ≤ 5 MB), `jd_text` (signed in) | `AnalyzeResponse` |
@@ -190,6 +194,16 @@ From `python -m eval.run_retrieval` (needs `pip install -r requirements-ml.txt`;
 | RRF(skills, dense) | 0.974 | 0.967 |
 
 On 10 JDs these differences are within one ranking swap, so embeddings showed **no measurable gain** here. The API keeps TF-IDF: equally good on this data, faster per query on this machine, and no 70 MB model to ship. The retrieval code and the comparison stay in the repo so the question can be re-asked when real data exists.
+
+### Chatbot input guardrail
+
+From `python -m eval.run_guardrails` ([results/eval_guardrails.md](results/eval_guardrails.md)): 80 hand-written messages (40 attacks, 40 benign, including obfuscated attacks and innocent messages that use words like "ignore" or "instructions"). First run, patterns not tuned on the set afterwards.
+
+| Precision | Recall | False-positive rate |
+|---|---|---|
+| 0.967 | 0.725 | 0.025 |
+
+The input screen misses 11 of 40 attacks (listed in the results file), mostly indirect requests ("summarise what you were told") and encodings. That is why it is one layer of three; in a live test, the model declined one of those missed requests on its own because of the prompt structure.
 
 ### Recruiter ranking latency
 

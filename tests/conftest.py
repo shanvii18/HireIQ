@@ -123,6 +123,7 @@ def anon_client(monkeypatch: pytest.MonkeyPatch, db: Any) -> Iterator[TestClient
     app.dependency_overrides[get_db] = lambda: db
     deps.login_limiter.reset()
     deps.analysis_limiter.reset()
+    deps.chat_limiter.reset()
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

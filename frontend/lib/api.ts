@@ -205,6 +205,17 @@ export interface OptimizeResponse {
   llm_used: string;
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface InterviewReply {
+  reply: string;
+  status: "ok" | "blocked" | "withheld" | "unavailable";
+  reasons: string[];
+}
+
 /** What a report was run against; the optimizer reuses it. */
 export type ReportTarget = { kind: "jd"; jd_text: string } | { kind: "opening"; opening_id: string };
 
@@ -219,6 +230,11 @@ export const student = {
   analyzeJd: (jd_text: string) => request<AnalyzeResponse>("/students/me/analyze", { method: "POST", json: { jd_text } }),
   compare: (opening_ids: string[]) => request<OpeningFit[]>("/students/me/compare", { method: "POST", json: { opening_ids } }),
   openingReport: (id: string) => request<AnalyzeResponse>(`/students/me/openings/${id}/report`, { method: "POST" }),
+  interview: (target: ReportTarget, history: ChatTurn[], message: string) =>
+    request<InterviewReply>("/students/me/interview", {
+      method: "POST",
+      json: { ...(target.kind === "jd" ? { jd_text: target.jd_text } : { opening_id: target.opening_id }), history, message },
+    }),
   optimize: (target: ReportTarget) =>
     request<OptimizeResponse>("/students/me/optimize", {
       method: "POST",
