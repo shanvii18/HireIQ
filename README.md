@@ -12,7 +12,7 @@
 
 Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role and **placement coordinators** manage visiting companies, roles and recruiter logins.
 
-> **Live:** [hire-iq-iota-seven.vercel.app](https://hire-iq-iota-seven.vercel.app) (API: [hireiq-api-five.vercel.app/docs](https://hireiq-api-five.vercel.app/docs)). Both run on Vercel's free tier with MongoDB Atlas M0; the first request after a quiet spell is slow while the API cold-starts. Every number in this README comes from a script in the repo that writes to `results/`.
+> **Live:** [hireiq-campus.vercel.app](https://hireiq-campus.vercel.app) (API: [hireiq-campus-api.vercel.app/docs](https://hireiq-campus-api.vercel.app/docs)). Both run on Vercel's free tier with MongoDB Atlas M0; the first request after a quiet spell is slow while the API cold-starts. Every number in this README comes from a script in the repo that writes to `results/`.
 
 ## Features (working today)
 

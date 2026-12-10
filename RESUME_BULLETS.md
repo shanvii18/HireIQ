@@ -3,7 +3,7 @@
 Every number below comes from a script you can re-run in this repo (source in brackets). On a synthetic set, say "synthetic"; do not drop that word to make a bullet look bigger.
 
 ## Title line
-**HireIQ: AI Campus Placement Platform** | Python, FastAPI, Next.js, TypeScript, MongoDB, LangChain, PyTorch | [GitHub](https://github.com/shanvii18/HireIQ) · [Live demo](https://hire-iq-iota-seven.vercel.app)
+**HireIQ: AI Campus Placement Platform** | Python, FastAPI, Next.js, TypeScript, MongoDB, LangChain, PyTorch | [GitHub](https://github.com/shanvii18/HireIQ) · [Live demo](https://hireiq-campus.vercel.app)
 
 ## Bullets (pick 3–4)
 - Built a three-role campus placement platform (student, recruiter, coordinator) with **FastAPI**, **Next.js/TypeScript** and **MongoDB Atlas**. It uses JWT auth, Argon2id hashing, role-based and object-level access control, and per-user rate limits.

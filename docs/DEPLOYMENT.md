@@ -1,6 +1,6 @@
 # Deploying HireIQ for free
 
-Live: frontend https://hire-iq-iota-seven.vercel.app, API https://hireiq-api-five.vercel.app (`/docs`, `/health`).
+Live: frontend https://hireiq-campus.vercel.app, API https://hireiq-campus-api.vercel.app (`/docs`, `/health`).
 
 Everything below uses free tiers that need no credit card. Three pieces:
 
