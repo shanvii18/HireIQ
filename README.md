@@ -12,7 +12,7 @@
 
 Campus placement console with three modes: **students** check their resume against a pasted job description or against the roles of companies visiting campus, **recruiters** rank the eligible students for their role and **placement coordinators** manage visiting companies, roles and recruiter logins.
 
-> **Status:** all three modes work end to end against MongoDB Atlas. Deployment configs for a free Vercel + Hugging Face + Atlas setup are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); the live link goes here once it is deployed. Every number in this README comes from a script in the repo that writes to `results/`.
+> **Live:** [hire-iq-iota-seven.vercel.app](https://hire-iq-iota-seven.vercel.app) (API: [hireiq-api-five.vercel.app/docs](https://hireiq-api-five.vercel.app/docs)). Both run on Vercel's free tier with MongoDB Atlas M0; the first request after a quiet spell is slow while the API cold-starts. Every number in this README comes from a script in the repo that writes to `results/`.
 
 ## Features (working today)
 
@@ -62,7 +62,7 @@ Screenshots use the synthetic demo data from `scripts/seed_demo.py`; the scores 
 | Frontend | Next.js 16, React 19, TypeScript (strict), Tailwind CSS 4 (design tokens), lucide icons |
 | Testing | pytest (+ coverage gate 85%), FastAPI TestClient, fake LLMs (tests are offline and free); Vitest for frontend logic |
 | Quality | ruff, black, mypy (strict), ESLint, TypeScript strict |
-| DevOps | Docker, docker compose, GitHub Actions (CI + Hugging Face deploy), Vercel |
+| DevOps | Docker, docker compose, GitHub Actions CI, Vercel (frontend + FastAPI functions) |
 
 ## Architecture
 
@@ -75,7 +75,7 @@ flowchart LR
     end
     S & R & C -->|JWT bearer| API
 
-    subgraph API["FastAPI on Hugging Face Space"]
+    subgraph API["FastAPI: Python function on Vercel"]
         AUTH[Auth + roles<br/>rate limits]
         ST[Student routes]
         RC[Recruiter routes]
@@ -110,7 +110,6 @@ data/           labelled evaluation sets (synthetic, documented)
 results/        generated results; every number in this README comes from here
 scripts/        create_user, seed_demo, bench_ranking
 notebooks/      Colab notebook: PyTorch classifier + MLflow + model card
-deploy/         Hugging Face Space card
 docs/           ARCHITECTURE, DECISIONS, DEPLOYMENT, INTERVIEW_PREP
 ```
 
@@ -145,7 +144,7 @@ App: http://localhost:3000
 
 ## Deploy (free tiers)
 
-Step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Atlas M0 → Hugging Face Docker Space (auto-deployed by GitHub Actions) → Vercel.
+Step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Atlas M0 → API as a second Vercel project (FastAPI, repo root) → frontend on Vercel (root `frontend/`). Both redeploy on every push to `main`.
 
 ## Run with Docker
 
@@ -201,8 +200,7 @@ Errors: `400` unreadable/non-PDF file, `401` not signed in, `403` wrong role, `4
 
 - The evaluation set is small and synthetic (see Results); a held-out set of real postings and resumes is the most valuable next step.
 - Recruiter ranking scores every eligible resume on each request; fine for a campus batch (see latency below), a stored score per (resume, opening) would be needed for much larger pools.
-- Rate limits are kept in process memory (fine for one server; several servers would need a shared store such as Redis).
-- Not deployed by the author yet; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- Rate limits are kept in process memory. On Vercel each function instance keeps its own counters, so the limits are best-effort; a shared store such as Redis would make them exact.
 
 ## Results
 

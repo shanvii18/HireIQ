@@ -302,7 +302,7 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Why:** the app is meant to be shared publicly; students are trusting it with personal data. Every sentence on the page describes code behaviour, and the student's own card says whether their PDF is stored.
 - **Staff accounts** cannot self-delete: they belong to the college and are managed by a coordinator.
 
-### 55. Free hosting split: Vercel + Hugging Face Space + Atlas
+### 55. Free hosting split: Vercel + Hugging Face Space + Atlas (superseded by 57)
 - **What:** the frontend on Vercel (root `frontend/`), the API as a Docker Space on Hugging Face, the database on Atlas M0. `.github/workflows/deploy-api.yml` pushes only `Dockerfile`, `requirements.txt`, `backend/` and `ai_engine/` to the Space on pushes to `main`, and skips cleanly if `HF_TOKEN` / `HF_SPACE` are not configured.
 - **Why a Space for the API:** the free Docker tier gives enough RAM for spaCy-free NLTK, scikit-learn and LangChain without a credit card; serverless functions would cold-start the Python stack on every request.
 - **Trade-offs:** the Space sleeps when idle (first request is slow); Atlas must allow `0.0.0.0/0` because the Space has no fixed IP, so the database password is the real protection; in-memory rate limits assume one container.
@@ -319,3 +319,13 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Result (run 2026-12-09, Colab T4):** test macro-F1 0.867 for DistilBERT vs 0.796 for TF-IDF + logistic regression. The gap is larger than single-seed noise is likely to explain, but it is still one run. Decision unchanged: the model stays out of ranking.
 - **MLflow store:** MLflow 3 refuses the plain-folder tracking store, so the notebook logs to a SQLite file inside `mlruns/`; database and artifacts are exported together as `mlruns.zip`.
 - **Column detection:** the dataset's column names are detected and printed rather than hard-coded, because they differ between dataset versions.
+
+## Phase 14 — Going live
+
+### 57. API on Vercel instead of a Hugging Face Space
+- **What happened:** creating the Space failed with HTTP 402: Hugging Face now needs a paid PRO plan for Docker Spaces on free CPU. Zero cost is a hard rule, so the Space, its GitHub workflow and its card were removed.
+- **What:** the API is a second Vercel project built from the repo root. `[tool.vercel] entrypoint = "backend.main:app"` in `pyproject.toml` tells Vercel where the app is. Secrets are Vercel environment variables marked sensitive; `ALLOWED_ORIGINS` lists the frontend's Vercel domains only.
+- **Two fixes it needed:** (1) Vercel installs `pyproject.toml` dependencies when that file has a `[project]` table, and ours listed none, so the first deploy had no FastAPI. The pins are now in both files, and `tests/test_dependency_lists.py` fails if they differ. (2) Only `/tmp` is writable on Vercel, so WordNet data downloads there if missing; the Docker image still ships it.
+- **Trade-offs:** cold starts after idle time (the old Space also slept); rate limits are per function instance, so best-effort; Atlas still allows `0.0.0.0/0`. The Dockerfile stays for local and self-hosted runs, and CI still builds it.
+- **Checked live:** recruiter login through the real form on the Vercel site, then the shortlist page with Atlas data; CORS allows the frontend origin and rejects others.
+

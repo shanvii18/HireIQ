@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 
 from nltk.stem import WordNetLemmatizer
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
@@ -21,14 +23,24 @@ _DISALLOWED = re.compile(r"[^a-z0-9.+# ]")
 
 @lru_cache(maxsize=1)
 def _get_lemmatizer() -> WordNetLemmatizer:
-    """Return a lemmatiser, downloading WordNet data once if it is missing."""
+    """Return a lemmatiser, downloading WordNet data once if it is missing.
+
+    The download goes to the system temp folder because serverless hosts
+    (Vercel) only allow writing there; the Docker image ships the data instead.
+    """
     import nltk
 
     try:
         nltk.data.find("corpora/wordnet.zip")
     except LookupError:
-        logger.info("Downloading NLTK WordNet data (first run only)")
-        nltk.download("wordnet", quiet=True)
+        target = str(Path(tempfile.gettempdir()) / "nltk_data")
+        if target not in nltk.data.path:
+            nltk.data.path.append(target)
+        try:
+            nltk.data.find("corpora/wordnet.zip")
+        except LookupError:
+            logger.info("Downloading NLTK WordNet data to %s (first run only)", target)
+            nltk.download("wordnet", download_dir=target, quiet=True)
     return WordNetLemmatizer()
 
 

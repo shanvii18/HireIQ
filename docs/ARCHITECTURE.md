@@ -86,7 +86,7 @@ Reports and chat transcripts live in the browser's `localStorage`, not in the da
 - **Abuse limits:** login attempts per IP per minute, AI analyses and chat messages per user per hour. In-process sliding windows (one container).
 - **LLM safety:** user text is wrapped as untrusted data; the chatbot has three guardrail layers; optimizer rewrites that invent skills or numbers are flagged, and rewrites of lines not on the resume are dropped.
 - **Data minimisation:** resume text only, unless private PDF storage is switched on; PDFs are reachable only through 5-minute signed URLs; students can delete their resume or account.
-- **Secrets:** only in environment variables (`.env` locally, gitignored; Hugging Face Space secrets and GitHub Actions secrets in deployment). `.env.example` lists names without values.
+- **Secrets:** only in environment variables (`.env` locally, gitignored; Vercel project environment variables, marked sensitive, in deployment). `.env.example` lists names without values.
 
 ## 5. Failure behaviour
 
