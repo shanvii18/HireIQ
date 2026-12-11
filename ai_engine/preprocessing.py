@@ -21,8 +21,19 @@ _WHITESPACE = re.compile(r"\s+")
 _DISALLOWED = re.compile(r"[^a-z0-9.+# ]")
 
 
+class _NoLemmatizer:
+    """Fallback when WordNet data cannot be loaded: words pass through unchanged.
+
+    Scores then differ slightly (e.g. "apis" is not reduced to "api"), but the
+    request succeeds instead of failing; the cause is logged.
+    """
+
+    def lemmatize(self, word: str) -> str:
+        return word
+
+
 @lru_cache(maxsize=1)
-def _get_lemmatizer() -> WordNetLemmatizer:
+def _get_lemmatizer() -> WordNetLemmatizer | _NoLemmatizer:
     """Return a lemmatiser, downloading WordNet data once if it is missing.
 
     The download goes to the system temp folder because serverless hosts
@@ -41,7 +52,13 @@ def _get_lemmatizer() -> WordNetLemmatizer:
         except LookupError:
             logger.info("Downloading NLTK WordNet data to %s (first run only)", target)
             nltk.download("wordnet", download_dir=target, quiet=True)
-    return WordNetLemmatizer()
+    lemmatizer = WordNetLemmatizer()
+    try:
+        lemmatizer.lemmatize("checks")  # forces WordNet to load now, not mid-request
+    except LookupError:
+        logger.error("WordNet data unavailable; continuing without lemmatisation")
+        return _NoLemmatizer()
+    return lemmatizer
 
 
 def clean_text(text: str) -> str:

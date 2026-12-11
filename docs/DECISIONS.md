@@ -329,3 +329,25 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 - **Trade-offs:** cold starts after idle time (the old Space also slept); rate limits are per function instance, so best-effort; Atlas still allows `0.0.0.0/0`. The Dockerfile stays for local and self-hosted runs, and CI still builds it.
 - **Checked live:** recruiter login through the real form on the Vercel site, then the shortlist page with Atlas data; CORS allows the frontend origin and rejects others.
 
+
+## Phase 15 — Smooth for real users
+
+### 58. Skills shown by evidence, not only by name
+- **Why:** a resume listing scikit-learn and PyTorch was told "machine learning" was missing, because skill match looked only for the words.
+- **What:** `SKILL_EVIDENCE` in `ai_engine/skills.py` maps a broad skill to the specific tools that prove it (machine learning ← scikit-learn, PyTorch, TensorFlow…). A required broad skill counts as matched when the resume shows one of its tools, and the report says which ("shown by scikit-learn, pytorch"). The LLM prompt gets the same list and is told never to call those skills missing.
+- **Deliberately one-way:** a tool proves the broad skill, never the reverse ("machine learning" on a resume does not prove PyTorch). The map is a fixed table, so scores stay deterministic and testable (`tests/test_skill_evidence.py`).
+- **Kept literal:** the ATS keyword audit still checks exact phrases, because real ATS filters do. The report tells the student to also write the phrase.
+- **Effect on the eval:** re-run on the same 80 labelled pairs: nDCG@5 0.971, P@3 0.933, shortlist F1 0.960 (`results/eval_matching.md`).
+
+### 59. No raw errors, retries, keep-warm
+- **Why:** a friend saw "Cannot reach the HireIQ server" while saving a resume. A 500 from inside the app went out without CORS headers, so the browser reported it as a network failure.
+- **What:** a catch-all middleware, registered inside CORS, turns any unhandled error into a JSON 500 that still carries CORS headers. The frontend retries a request only when no reply arrived (twice for reads, once for writes) and maps every status to a plain sentence; no "HTTP 500" reaches the screen. WordNet missing no longer crashes lemmatization. A GitHub Actions cron pings `/health` every 10 minutes so the API is rarely cold.
+- **Trade-off:** GitHub may delay scheduled runs under load; a cold start is slow, not broken.
+
+### 60. Big resumes read in the browser
+- **Why:** Vercel rejects request bodies over 4.5 MB before our code runs.
+- **What:** PDFs up to 25 MB are accepted. Over 4 MB, the browser reads the text with pdf.js (loaded only then) and sends it to `PUT /students/me/resume/text`; smaller files upload as before. The same 10-page cap applies. The original PDF is not kept in that case, and the resume card says so.
+- **Checked:** an 8.2 MB PDF saved through the real form at phone width in about a second, with its skills detected.
+
+### 61. Sign-in chooser and password eye
+- **What:** `/login` first asks "I have an account" or "I'm new here", then shows the form. Password fields on sign-in and sign-up have a show/hide button (`PasswordField`, with `aria-pressed`).

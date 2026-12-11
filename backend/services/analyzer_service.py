@@ -129,6 +129,7 @@ def get_full_analysis(
         "skill_match_percent": result.skill_match_percent,
         "matched_skills": result.matched_skills,
         "missing_skills": missing,
+        "skills_shown_by_evidence": result.inferred_skills,
     }
     logger.info(
         "Scoring done: ats=%.2f cosine=%.2f skills=%.2f required=%d",
@@ -154,6 +155,7 @@ def get_full_analysis(
         skill_match_percent=result.skill_match_percent,
         matched_skills=result.matched_skills,
         missing_skills=missing,
+        inferred_skills=result.inferred_skills,
         summary=str(data.get("summary") or ""),
         strengths=_as_str_list(data.get("strengths")),
         weaknesses=_as_str_list(data.get("weaknesses")),

@@ -20,6 +20,10 @@ class CandidateOut(BaseModel):
     cosine_score: float
     matched_skills: list[str]
     missing_skills: list[str]
+    inferred_skills: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Matched skills shown through tools, with the evidence, e.g. machine learning <- scikit-learn",
+    )
     resume_health: int
     has_pdf: bool = Field(description="Original PDF available via the resume link endpoint")
 

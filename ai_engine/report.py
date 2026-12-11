@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ai_engine.keywords import KeywordAudit, keyword_audit
 from ai_engine.resume_audit import ResumeAudit, audit_resume
-from ai_engine.skills import CATEGORY_OF, SKILL_CATEGORIES, extract_skills
+from ai_engine.skills import CATEGORY_OF, SKILL_CATEGORIES, extract_skills, infer_skills
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,10 @@ def build_report(
 ) -> DeepReport:
     resume_skills = extract_skills(resume_text)
     return DeepReport(
-        categories=category_coverage(set(resume_skills), required_skills),
+        # Same evidence rule as the score, so the chart never contradicts it.
+        categories=category_coverage(
+            set(resume_skills) | infer_skills(resume_skills).keys(), required_skills
+        ),
         keywords=keyword_audit(resume_text, jd_text),
         audit=audit_resume(resume_text, page_count),
         resume_skills=resume_skills,

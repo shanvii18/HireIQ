@@ -1,0 +1,20 @@
+# Pings the live API every 10 minutes so a student rarely meets a cold start
+# (Vercel stops idle functions; the first request after that is slow).
+# Free: public repositories get unlimited Actions minutes. GitHub may delay
+# scheduled runs by a few minutes and pauses them after 60 days without commits.
+name: Keep API warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the API health check
+        run: curl -fsS --max-time 60 --retry 3 --retry-delay 5 https://hireiq-campus-api.vercel.app/health

@@ -3,7 +3,8 @@
  * (size, PDF magic bytes, JD length), so these exist only to fail fast.
  */
 
-export const MAX_FILE_MB = 5;
+/** Big files are read in the browser (see pdfText.ts), so this can exceed the 4.5 MB request cap. */
+export const MAX_FILE_MB = 25;
 export const MIN_JD_CHARS = 10;
 export const MAX_JD_CHARS = 20000;
 

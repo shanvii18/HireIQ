@@ -32,6 +32,7 @@ from backend.student_schemas import (
     OptimizeRequest,
     OptimizeResponse,
     ResumeMeta,
+    ResumeTextUpload,
     RewriteOut,
 )
 from backend.uploads import read_pdf_with_bytes
@@ -86,6 +87,23 @@ async def upload_resume(
         parsed.page_count,
         pdf_stored,
     )
+    return resumes.meta(doc)
+
+
+@router.put("/resume/text", response_model=ResumeMeta)
+def upload_resume_text(data: ResumeTextUpload, db: DB, user: Student) -> ResumeMeta:
+    """Save a resume from text the browser read out of a PDF too big to upload.
+
+    Vercel caps a request at 4.5 MB, and scoring needs only the text. The original
+    PDF is not kept in this case (pdf_stored is False).
+    """
+    text = data.text.strip()
+    if not text:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "No text found in the PDF. Scanned image resumes are not supported yet.",
+        )
+    doc = resumes.save(db, user["_id"], data.file_name, text[:MAX_TEXT], data.page_count, False)
     return resumes.meta(doc)
 
 
@@ -148,6 +166,7 @@ def compare(data: CompareRequest, db: DB, user: Student) -> list[OpeningFit]:
                 cosine_score=scores.cosine_score,
                 matched_skills=scores.matched_skills,
                 missing_skills=scores.missing_skills,
+                inferred_skills=scores.inferred_skills,
             )
         )
     return sorted(fits, key=lambda f: -f.ats_score)

@@ -18,7 +18,7 @@ describe("validateAnalysisInput", () => {
     ["no file", null, JD, "Add your resume"],
     ["not a PDF", pdf(2048, "cv.docx"), JD, "Only PDF"],
     ["empty file", pdf(0), JD, "empty"],
-    ["too large", pdf(MAX_FILE_MB * 1024 * 1024 + 1), JD, "under 5 MB"],
+    ["too large", pdf(MAX_FILE_MB * 1024 * 1024 + 1), JD, "under 25 MB"],
     ["JD too short", pdf(), "   short  ", "full job description"],
     ["JD too long", pdf(), "x".repeat(20001), "under 20,000"],
   ])("rejects %s", (_name, file, jd, expected) => {
@@ -41,10 +41,13 @@ describe("errorMessage (FastAPI error bodies)", () => {
 
   it("names the field from a validation error list", () => {
     const body = { detail: [{ loc: ["body", "jd_text"], msg: "String should have at least 10 characters" }] };
-    expect(errorMessage(body, 422)).toBe("jd_text: String should have at least 10 characters");
+    expect(errorMessage(body, 422)).toBe("Job description: String should have at least 10 characters");
   });
 
-  it("falls back to the HTTP status", () => {
-    expect(errorMessage(null, 502)).toBe("Request failed (HTTP 502)");
+  it("never shows status codes or developer wording", () => {
+    expect(errorMessage(null, 502)).toBe("Something went wrong on our side. Please try again in a moment.");
+    expect(errorMessage(null, 413)).toBe("This file is too large. Please upload a PDF under 4 MB.");
+    expect(errorMessage(null, 404)).toBe("Something went wrong. Please try again.");
+    for (const status of [400, 404, 413, 429, 500, 502, 504]) expect(errorMessage(null, status)).not.toMatch(/HTTP|\d{3}|backend/);
   });
 });

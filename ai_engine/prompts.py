@@ -24,6 +24,12 @@ Think like a recruiter, not a keyword matcher. Be specific and honest:
 - depth and practical exposure
 - job readiness
 
+Judge capability from evidence: tools used, projects built, results achieved,
+responsibilities held. A skill is present when the resume demonstrates it, even
+if the exact words never appear (projects with scikit-learn and PyTorch show
+machine learning). <system_scores> lists skills_shown_by_evidence: never call
+those missing. Call a skill missing only when nothing in the resume shows it.
+
 <resume>
 {resume}
 </resume>
@@ -70,15 +76,40 @@ Return JSON:
 {{"questions": [{{"question": "...", "type": "Technical | Project-based | Skill-gap", "level": "Easy | Medium | Hard"}}]}}"""
 
 
+# Long resumes are scored in full, but LLM prompts get a cap so one request
+# stays inside the free tier's per-minute token limit (about 4 characters per token).
+MAX_PROMPT_RESUME_CHARS = 10_000
+MAX_PROMPT_JD_CHARS = 6_000
+
+
+def clip(text: str, limit: int) -> str:
+    """Cut text to `limit` characters at a line break, marking that it was cut."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    newline = cut.rfind("\n")
+    if newline > limit * 0.8:
+        cut = cut[:newline]
+    return cut + "\n[... rest of the text omitted for length ...]"
+
+
 def build_insights_prompt(resume: str, jd: str, scores: dict[str, Any]) -> str:
     """Fill the insights template."""
-    return INSIGHTS_TEMPLATE.format(resume=resume, jd=jd, scores=json.dumps(scores))
+    return INSIGHTS_TEMPLATE.format(
+        resume=clip(resume, MAX_PROMPT_RESUME_CHARS),
+        jd=clip(jd, MAX_PROMPT_JD_CHARS),
+        scores=json.dumps(scores),
+    )
 
 
 def build_questions_prompt(resume: str, jd: str, missing_skills: list[str]) -> str:
     """Fill the interview-questions template."""
     missing = ", ".join(missing_skills) if missing_skills else "none"
-    return QUESTIONS_TEMPLATE.format(resume=resume, jd=jd, missing=missing)
+    return QUESTIONS_TEMPLATE.format(
+        resume=clip(resume, MAX_PROMPT_RESUME_CHARS),
+        jd=clip(jd, MAX_PROMPT_JD_CHARS),
+        missing=missing,
+    )
 
 
 OPTIMIZE_TEMPLATE = """Help this student improve their resume for the job below.
@@ -116,4 +147,8 @@ Give 4-6 rewrites."""
 def build_optimize_prompt(resume: str, jd: str, missing_skills: list[str]) -> str:
     """Fill the resume-optimizer template."""
     missing = ", ".join(missing_skills) if missing_skills else "none"
-    return OPTIMIZE_TEMPLATE.format(resume=resume, jd=jd, missing=missing)
+    return OPTIMIZE_TEMPLATE.format(
+        resume=clip(resume, MAX_PROMPT_RESUME_CHARS),
+        jd=clip(jd, MAX_PROMPT_JD_CHARS),
+        missing=missing,
+    )

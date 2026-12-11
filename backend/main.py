@@ -7,14 +7,15 @@ Run from the project root:
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pymongo.errors import ConnectionFailure
 
+from ai_engine.preprocessing import preprocess
 from backend.config import get_settings
 from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
 from backend.routes import analysis, auth, placement, recruiter, students, upload
@@ -37,6 +38,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.warning("MONGODB_URI not set: accounts and placement data are unavailable.")
     except Exception:
         logger.exception("Could not reach MongoDB at startup")
+    try:
+        # Load WordNet now, so the first resume upload after a cold start does not wait for it.
+        preprocess("warm up")
+    except Exception:
+        logger.exception("Text pipeline warm-up failed")
     yield
 
 
@@ -46,6 +52,25 @@ app = FastAPI(
     description="Campus placement platform: resume matching for students, recruiters and coordinators.",
     lifespan=lifespan,
 )
+
+
+# Registered before CORS so CORS wraps it: an unexpected error still returns a
+# JSON reply WITH CORS headers. Without this, Starlette's last-resort 500 has no
+# CORS headers, the browser drops it, and the UI can only say "cannot reach the
+# server" instead of a real message.
+@app.middleware("http")
+async def unexpected_errors(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Something went wrong on our side. Please try again."},
+        )
+
 
 app.add_middleware(
     CORSMiddleware,

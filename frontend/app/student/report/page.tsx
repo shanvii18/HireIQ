@@ -175,9 +175,16 @@ function Report({ report }: { report: StoredReport }) {
           ]}
         />
         <div className="mt-8 grid gap-8 md:grid-cols-2">
-          <SkillList title="Matched" skills={data.matched_skills} tone="good" empty="None of the JD's skills were found." />
+          <SkillList
+            title="Matched"
+            skills={data.matched_skills}
+            evidence={data.inferred_skills}
+            tone="good"
+            empty="None of the JD's skills were found."
+          />
           <SkillList title="Missing" skills={data.missing_skills} tone="bad" empty="Nothing missing. Every skill the JD names is on your resume." />
         </div>
+        <EvidenceTip evidence={data.inferred_skills} />
         <p className="mt-6 text-xs text-faint">
           Coverage counts skills. Skill match ({data.skill_match_percent.toFixed(1)}) weighs them: skills on a
           must-have line count double, so the two can differ.
@@ -232,7 +239,32 @@ function ReportTitle({ title }: { title: string }) {
   );
 }
 
-function SkillList({ title, skills, tone, empty }: { title: string; skills: string[]; tone: "good" | "bad"; empty: string }) {
+/** Skills credited from tools: say so, and suggest writing the phrase for literal ATS filters. */
+function EvidenceTip({ evidence }: { evidence?: Record<string, string[]> }) {
+  const shown = Object.keys(evidence ?? {});
+  if (!shown.length) return null;
+  return (
+    <p className="mt-6 border-l-2 border-accent pl-4 text-sm leading-relaxed text-dim">
+      <span className="text-ink">{shown.join(", ")}</span> {shown.length === 1 ? "was" : "were"} credited from the tools and
+      projects on your resume, not from the exact words. Many company ATS filters match exact words, so also write{" "}
+      {shown.length === 1 ? "this phrase" : "these phrases"} on your resume where true.
+    </p>
+  );
+}
+
+function SkillList({
+  title,
+  skills,
+  tone,
+  empty,
+  evidence,
+}: {
+  title: string;
+  skills: string[];
+  tone: "good" | "bad";
+  empty: string;
+  evidence?: Record<string, string[]>;
+}) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
@@ -242,9 +274,14 @@ function SkillList({ title, skills, tone, empty }: { title: string; skills: stri
       {skills.length ? (
         <ul className="divide-y divide-line border-y border-line">
           {skills.map((s, i) => (
-            <li key={s} className="flex items-center gap-4 py-2 text-sm">
-              <span className="num w-6 text-xs text-faint">{String(i + 1).padStart(2, "0")}</span>
-              <span className="text-ink">{s}</span>
+            <li key={s} className="flex items-baseline gap-4 py-2 text-sm">
+              <span className="num w-6 shrink-0 text-xs text-faint">{String(i + 1).padStart(2, "0")}</span>
+              <span className="min-w-0">
+                <span className="text-ink">{s}</span>
+                {evidence?.[s] && (
+                  <span className="mt-0.5 block font-mono text-[11px] text-dim">shown by {evidence[s].join(", ")}</span>
+                )}
+              </span>
             </li>
           ))}
         </ul>

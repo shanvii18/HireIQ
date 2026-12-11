@@ -17,6 +17,8 @@ export interface Candidate {
   cosine_score: number;
   matched_skills: string[];
   missing_skills: string[];
+  /** Matched skills shown through tools, with the evidence: {"machine learning": ["scikit-learn"]}. */
+  inferred_skills?: Record<string, string[]>;
   resume_health: number;
   has_pdf: boolean;
 }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import AuthShell from "@/components/mc/AuthShell";
 import { Arrow, Button } from "@/components/mc/Button";
 import { FormError, SelectField, TextField } from "@/components/mc/Field";
+import PasswordField from "@/components/mc/PasswordField";
 import { ApiError, signup } from "@/lib/api";
 import { BRANCHES, validateSignup, type SignupForm } from "@/lib/forms";
 import { makeSession, saveSession } from "@/lib/session";
@@ -63,11 +64,10 @@ export default function SignupPage() {
       <form onSubmit={onSubmit} className="grid gap-5 sm:grid-cols-2">
         <TextField className="sm:col-span-2" label="Full name" autoComplete="name" required value={form.name} onChange={set("name")} disabled={busy} />
         <TextField className="sm:col-span-2" label="College email" type="email" autoComplete="email" required value={form.email} onChange={set("email")} disabled={busy} />
-        <TextField
+        <PasswordField
           className="sm:col-span-2"
           label="Password"
           hint="min 8 chars"
-          type="password"
           autoComplete="new-password"
           required
           minLength={8}

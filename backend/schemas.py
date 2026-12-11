@@ -76,6 +76,10 @@ class AnalyzeResponse(BaseModel):
     skill_match_percent: float = Field(..., ge=0, le=100)
     matched_skills: list[str]
     missing_skills: list[str]
+    inferred_skills: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Matched skills shown through tools, with the evidence, e.g. machine learning <- scikit-learn",
+    )
     summary: str = ""
     strengths: list[str] = []
     weaknesses: list[str] = []

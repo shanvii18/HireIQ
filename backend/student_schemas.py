@@ -11,6 +11,14 @@ from backend.placement_schemas import EmploymentType
 from backend.schemas import MAX_TEXT, MIN_TEXT
 
 
+class ResumeTextUpload(BaseModel):
+    """A resume too big to upload whole: the browser reads the PDF and sends its text."""
+
+    file_name: str = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=100_000)
+    page_count: int = Field(ge=1, le=1000)
+
+
 class ResumeMeta(BaseModel):
     """What we tell the student about the resume we hold (not the full text)."""
 
@@ -54,6 +62,10 @@ class OpeningFit(BaseModel):
     cosine_score: float
     matched_skills: list[str]
     missing_skills: list[str]
+    inferred_skills: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Matched skills shown through tools, with the evidence, e.g. machine learning <- scikit-learn",
+    )
 
 
 class OptimizeRequest(_In):

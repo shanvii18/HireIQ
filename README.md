@@ -213,7 +213,7 @@ All numbers come from `python -m eval.run_eval` (full table: [results/eval_match
 | Before (fixed 6 ML skills + TF-IDF) | 0.766 | 0.667 | 0.143 |
 | TF-IDF cosine only | 0.962 | 0.933 | 0.267 |
 | JD skill match only | 0.964 | 0.967 | 0.960 |
-| **Current (0.6 JD skills + 0.4 TF-IDF)** | **0.963** | **0.967** | **0.960** |
+| **Current (0.6 JD skills + 0.4 TF-IDF, with skill evidence)** | **0.971** | **0.933** | **0.960** |
 
 What this honestly shows: reading the skills from the JD is the big improvement; adding TF-IDF did not help further on this data. Skill-extraction F1 (0.995) is **not** quoted as an achievement because the JDs, taxonomy and gold labels were written by the same author; a held-out set of real job postings is needed for that.
 
@@ -227,7 +227,7 @@ From `python -m eval.run_retrieval` (needs `pip install -r requirements-ml.txt`;
 | BM25 | 0.956 | 0.933 |
 | Dense embeddings | 0.947 | 0.900 |
 | RRF(BM25, dense) | 0.962 | 0.967 |
-| **Current API** (0.6 skills + 0.4 TF-IDF) | **0.963** | **0.967** |
+| **Current API** (0.6 skills + 0.4 TF-IDF) | **0.971** | **0.933** |
 | RRF(skills, dense) | 0.974 | 0.967 |
 
 On 10 JDs these differences are within one ranking swap, so embeddings showed **no measurable gain** here. The API keeps TF-IDF: equally good on this data, faster per query on this machine, and no 70 MB model to ship. The retrieval code and the comparison stay in the repo so the question can be re-asked when real data exists.

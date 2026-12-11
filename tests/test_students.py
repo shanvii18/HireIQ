@@ -57,6 +57,33 @@ def test_resume_upload_rejects_non_pdf(client: TestClient) -> None:
     assert res.status_code == 400
 
 
+def test_big_resume_saved_from_browser_text(client: TestClient) -> None:
+    """PDFs over Vercel's 4.5 MB cap arrive as text the browser read out."""
+    res = client.put(
+        "/students/me/resume/text",
+        json={"file_name": "big.pdf", "text": RESUME, "page_count": 3},
+    )
+    assert res.status_code == 200
+    meta = res.json()
+    assert meta["file_name"] == "big.pdf" and meta["page_count"] == 3
+    assert meta["pdf_stored"] is False
+    assert {"python", "sql", "docker"} <= set(meta["skills"])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"file_name": "scan.pdf", "text": "   ", "page_count": 1},
+        {"file_name": "x.pdf", "text": "x" * 100_001, "page_count": 1},
+        {"file_name": "", "text": RESUME, "page_count": 1},
+    ],
+)
+def test_big_resume_text_is_validated(client: TestClient, body: dict[str, Any]) -> None:
+    res = client.put("/students/me/resume/text", json=body)
+    assert res.status_code in (400, 422)
+    assert client.get("/students/me/resume").status_code == 404
+
+
 def test_analysis_needs_a_resume_first(client: TestClient) -> None:
     res = client.post("/students/me/analyze", json={"jd_text": "Python developer with SQL."})
     assert res.status_code == 404

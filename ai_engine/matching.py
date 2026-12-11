@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from ai_engine.preprocessing import preprocess
 from ai_engine.scorer import get_cosine_similarity, get_final_score
-from ai_engine.skills import extract_required_skills, extract_skills
+from ai_engine.skills import extract_required_skills, extract_skills, infer_skills
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,9 @@ class MatchScores:
     matched_skills: list[str]
     missing_skills: list[str]
     required_skills: dict[str, int]
+    # Matched skills that the resume shows through tools rather than by name,
+    # with the evidence: {"machine learning": ["scikit-learn", "pytorch"]}.
+    inferred_skills: dict[str, list[str]]
 
 
 def skill_match(
@@ -53,7 +56,9 @@ def compute_scores(
     """Score a resume against a JD.
 
     1. Extract weighted required skills from the JD and skills from the resume.
-    2. Weighted skill match (must-have skills count double).
+    2. Weighted skill match (must-have skills count double). A skill also counts
+       when the resume shows it through specific tools (skills.SKILL_EVIDENCE),
+       e.g. scikit-learn and PyTorch show machine learning.
     3. TF-IDF cosine similarity of the preprocessed texts.
     4. ATS score = 60% skill match + 40% cosine; cosine only if the JD names no known skills.
 
@@ -66,7 +71,8 @@ def compute_scores(
     if processed_jd is None:
         processed_jd = preprocess(jd_text)
     skills = set(resume_skills) if resume_skills is not None else set(extract_skills(resume_text))
-    matched, missing, skill_pct = skill_match(skills, required)
+    inferred = infer_skills(skills)
+    matched, missing, skill_pct = skill_match(skills | inferred.keys(), required)
     cosine = get_cosine_similarity(preprocess(resume_text), processed_jd)
     ats = get_final_score(skill_pct, cosine, has_skills=bool(required))
     return MatchScores(
@@ -76,4 +82,5 @@ def compute_scores(
         matched_skills=matched,
         missing_skills=missing,
         required_skills=required,
+        inferred_skills={s: inferred[s] for s in matched if s in inferred},
     )

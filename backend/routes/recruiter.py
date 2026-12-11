@@ -45,6 +45,7 @@ def _out(c: Candidate) -> CandidateOut:
         cosine_score=sc.cosine_score,
         matched_skills=sc.matched_skills,
         missing_skills=sc.missing_skills,
+        inferred_skills=sc.inferred_skills,
         resume_health=int(c.resume.get("health_score") or 0),
         has_pdf=bool(c.resume.get("pdf_stored")) and get_store() is not None,
     )

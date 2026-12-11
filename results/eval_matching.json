@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-08 16:44 UTC",
-  "git_commit": "e82f26d",
+  "generated_at": "2026-12-11 16:04 UTC",
+  "git_commit": "335c067",
   "python": "3.11.9",
   "dataset": {
     "jds": 10,
@@ -112,8 +112,8 @@
     },
     "hybrid_ats": {
       "description": "Current API: 0.6 skill match + 0.4 TF-IDF",
-      "precision_at_3": 0.9667,
-      "ndcg_at_5": 0.9625,
+      "precision_at_3": 0.9333,
+      "ndcg_at_5": 0.9709,
       "mrr": 1.0,
       "shortlist": {
         "precision": 1.0,

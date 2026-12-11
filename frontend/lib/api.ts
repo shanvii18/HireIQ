@@ -4,6 +4,7 @@
  */
 
 import { clearSession, currentToken, type SessionUser } from "./session";
+import { DIRECT_UPLOAD_BYTES, readPdfText } from "./pdfText";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -57,6 +58,8 @@ export interface AnalyzeResponse {
   skill_match_percent: number;
   matched_skills: string[];
   missing_skills: string[];
+  /** Matched skills shown through tools, with the evidence: {"machine learning": ["scikit-learn"]}. */
+  inferred_skills?: Record<string, string[]>;
   summary: string;
   strengths: string[];
   weaknesses: string[];
@@ -78,18 +81,61 @@ export class ApiError extends Error {
   }
 }
 
-/** Turn FastAPI error bodies ({detail: string} or {detail: [{msg}]}) into one message. */
+/** Shown when no reply arrives even after the automatic retries. */
+export const OFFLINE_MESSAGE = "We couldn't connect just now. Please check your internet and try again.";
+
+/** Field names from the API, as people would say them. */
+const FIELD_LABELS: Record<string, string> = {
+  jd_text: "Job description",
+  email: "Email",
+  password: "Password",
+  name: "Name",
+  cgpa: "CGPA",
+  batch_year: "Graduating year",
+  branch: "Branch",
+  roll_no: "Roll no.",
+  file: "Resume file",
+  message: "Message",
+};
+
+/** Turn FastAPI error bodies ({detail: string} or {detail: [{msg}]}) into one plain sentence. */
 export function errorMessage(body: unknown, status: number): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as { msg?: string; loc?: unknown[] };
-      const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : "input";
-      return `${field}: ${first.msg ?? "invalid value"}`;
+      const key = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : "";
+      const label = FIELD_LABELS[key] ?? "This field";
+      return `${label}: ${(first.msg ?? "is not valid").replace(/^Value error, /, "")}`;
     }
   }
-  return `Request failed (HTTP ${status})`;
+  if (status === 413) return "This file is too large. Please upload a PDF under 4 MB.";
+  if (status === 429) return "Too many requests in a short time. Please wait a minute and try again.";
+  if (status >= 500) return "Something went wrong on our side. Please try again in a moment.";
+  return "Something went wrong. Please try again.";
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Waits before each retry when no reply arrived (network blip, server waking up). */
+export const RETRY_DELAYS_MS = [1200, 3000] as const;
+
+/**
+ * fetch, retried quietly when no reply arrives at all. A reply with an error
+ * status is never retried here: it is a real answer and is shown as one.
+ * POST retries once (it may start work twice); other methods twice.
+ */
+export async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+  const retries = init.method === "POST" ? 1 : RETRY_DELAYS_MS.length;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      if (attempt >= retries) throw err;
+      await sleep(RETRY_DELAYS_MS[attempt]);
+    }
+  }
 }
 
 interface RequestOptions {
@@ -111,13 +157,13 @@ export async function request<T>(path: string, { method = "GET", json, form, aut
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetchWithRetry(`${API_URL}${path}`, {
       method,
       headers,
       body: form ?? (json !== undefined ? JSON.stringify(json) : undefined),
     });
   } catch {
-    throw new ApiError("Cannot reach the HireIQ server. Is the backend running?", 0);
+    throw new ApiError(OFFLINE_MESSAGE, 0);
   }
 
   if (res.status === 204) return undefined as T;
@@ -186,6 +232,8 @@ export interface OpeningFit {
   cosine_score: number;
   matched_skills: string[];
   missing_skills: string[];
+  /** Matched skills shown through tools, with the evidence: {"machine learning": ["scikit-learn"]}. */
+  inferred_skills?: Record<string, string[]>;
 }
 
 export interface Rewrite {
@@ -222,7 +270,21 @@ export type ReportTarget = { kind: "jd"; jd_text: string } | { kind: "opening"; 
 
 export const student = {
   resume: () => request<ResumeMeta>("/students/me/resume"),
-  uploadResume: (file: File) => {
+  uploadResume: async (file: File) => {
+    if (file.size > DIRECT_UPLOAD_BYTES) {
+      // Too big to send whole: read the text here and send only that.
+      let parsed;
+      try {
+        parsed = await readPdfText(file);
+      } catch {
+        throw new ApiError("We couldn't read that PDF. Please export it again as a PDF and retry.", 400);
+      }
+      if (!parsed.text) throw new ApiError("No text found in the PDF. Scanned image resumes are not supported yet.", 400);
+      return request<ResumeMeta>("/students/me/resume/text", {
+        method: "PUT",
+        json: { file_name: file.name, text: parsed.text.slice(0, 100_000), page_count: parsed.pageCount },
+      });
+    }
     const form = new FormData();
     form.append("file", file);
     return request<ResumeMeta>("/students/me/resume", { method: "PUT", form });

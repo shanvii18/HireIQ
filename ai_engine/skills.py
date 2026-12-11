@@ -315,6 +315,91 @@ SKILL_CATEGORIES: dict[str, tuple[str, ...]] = {
 
 CATEGORY_OF: dict[str, str] = {s: c for c, skills in SKILL_CATEGORIES.items() for s in skills}
 
+# Evidence: broader skill -> specific skills that demonstrate it.
+# A resume listing scikit-learn and PyTorch shows machine learning even if it
+# never writes the words "machine learning". Inference goes one way only:
+# "machine learning" on a resume never proves PyTorch. Every entry is a tool or
+# technique that cannot be used without the broader skill, so recruiters would
+# agree with the match. Single level on purpose: no chains of guesses.
+SKILL_EVIDENCE: dict[str, tuple[str, ...]] = {
+    "machine learning": (
+        "scikit-learn",
+        "tensorflow",
+        "keras",
+        "pytorch",
+        "hugging face",
+        "deep learning",
+        "nlp",
+        "computer vision",
+        "mlops",
+        "mlflow",
+    ),
+    "deep learning": ("pytorch", "tensorflow", "keras", "hugging face"),
+    "nlp": ("hugging face", "spacy", "nltk"),
+    "computer vision": ("opencv",),
+    "llm": ("langchain", "rag"),
+    "mlops": ("mlflow",),
+    "python": (
+        "pandas",
+        "numpy",
+        "scikit-learn",
+        "pytorch",
+        "tensorflow",
+        "keras",
+        "django",
+        "flask",
+        "fastapi",
+        "pytest",
+        "langchain",
+        "spacy",
+        "nltk",
+    ),
+    "java": ("spring boot", "junit"),
+    "javascript": (
+        "typescript",
+        "react",
+        "next.js",
+        "angular",
+        "vue.js",
+        "node.js",
+        "express.js",
+        "redux",
+        "jest",
+    ),
+    "react": ("next.js", "redux", "react native"),
+    "node.js": ("express.js",),
+    "css": ("tailwind css", "sass"),
+    "rest api": ("fastapi", "flask", "django", "spring boot", "express.js"),
+    "sql": ("postgresql", "mysql", "sqlite", "bigquery", "snowflake", "redshift"),
+    "nosql": ("mongodb", "dynamodb", "cassandra", "redis"),
+    "dbms": ("postgresql", "mysql", "mongodb"),
+    "aws": ("aws s3", "aws lambda", "dynamodb", "redshift"),
+    "ci/cd": ("github actions", "jenkins"),
+    "unit testing": ("pytest", "junit", "jest"),
+    "data warehousing": ("snowflake", "bigquery", "redshift"),
+    "etl": ("airflow", "dbt"),
+    "statistics": ("a/b testing",),
+    "linux": ("bash",),
+}
+
+
+def infer_skills(found: list[str] | set[str]) -> dict[str, list[str]]:
+    """Broader skills demonstrated by specific ones, with the evidence.
+
+    Only skills not already found explicitly are returned, e.g.
+    {"machine learning": ["scikit-learn", "pytorch"]}.
+    """
+    have = set(found)
+    inferred: dict[str, list[str]] = {}
+    for broad, specific in SKILL_EVIDENCE.items():
+        if broad in have:
+            continue
+        evidence = [s for s in specific if s in have]
+        if evidence:
+            inferred[broad] = evidence
+    return inferred
+
+
 # Words that mark a requirement as important in a job description.
 _REQUIRED_MARKERS = re.compile(
     r"\b(must|required|requirement|requirements|mandatory|strong|proficien\w*|expert\w*|essential)\b"
