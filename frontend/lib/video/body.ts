@@ -40,7 +40,34 @@ export interface BodyLanguage {
   shoulder_tilt_deg: number | null;
   hands_visible_ratio: number | null;
   framing: "good" | "too_close" | "too_far" | "off_centre" | null;
+  /** Share of camera time in each expression; the four parts add up to 1. */
+  expression_mix?: ExpressionMix | null;
+  /** Share of each TIMELINE_SECONDS slice spent facing the screen, in order. */
+  eye_contact_timeline?: (number | null)[] | null;
 }
+
+/**
+ * What the face was doing, one label per frame, so the parts add up to the whole.
+ * Facial movements, not feelings: a lowered brow is a measurement, "angry" would be a guess.
+ */
+export interface ExpressionMix {
+  smiling: number;
+  neutral: number;
+  brow_lowered: number;
+  looking_away: number;
+}
+
+export const EXPRESSIONS: { key: keyof ExpressionMix; label: string }[] = [
+  { key: "smiling", label: "Smiling" },
+  { key: "neutral", label: "Neutral" },
+  { key: "brow_lowered", label: "Brow lowered" },
+  { key: "looking_away", label: "Looking away" },
+];
+
+/** Length of one point on the eye-contact timeline. */
+export const TIMELINE_SECONDS = 5;
+/** 5 minutes of answer at most (MAX_ANSWER_SECONDS), so at most 60 points. */
+export const TIMELINE_MAX_POINTS = 60;
 
 /** Facing the screen: head within these angles and eyes not turned away. */
 export const FACING_MAX_DEG = 15;
@@ -82,11 +109,44 @@ export function framing(size: number, x: number, y: number): NonNullable<BodyLan
   return "good";
 }
 
+/** One label per frame; looking away wins, then smiling, then a lowered brow. */
+export function expressionOf(s: FrameSample): keyof ExpressionMix {
+  if (!s.face || s.yaw === undefined || !isFacing(s)) return "looking_away";
+  if ((s.smile ?? 0) >= SMILE_MIN) return "smiling";
+  if ((s.browDown ?? 0) >= BROW_MIN) return "brow_lowered";
+  return "neutral";
+}
+
+function isFacing(s: FrameSample): boolean {
+  return Math.abs(s.yaw!) <= FACING_MAX_DEG && Math.abs(s.pitch!) <= FACING_MAX_DEG && (s.gazeAway ?? 0) < GAZE_AWAY_MAX;
+}
+
+export function expressionMix(samples: FrameSample[]): ExpressionMix | null {
+  if (!samples.length) return null;
+  const counts: ExpressionMix = { smiling: 0, neutral: 0, brow_lowered: 0, looking_away: 0 };
+  for (const s of samples) counts[expressionOf(s)]++;
+  const mix = { ...counts };
+  for (const k of Object.keys(mix) as (keyof ExpressionMix)[]) mix[k] = round(counts[k] / samples.length, 3);
+  return mix;
+}
+
+/** Facing-the-screen share per time slice; a slice with no frames is null (a gap, not a zero). */
+export function eyeContactTimeline(samples: FrameSample[]): (number | null)[] | null {
+  if (samples.length < 2) return null;
+  const t0 = samples[0].t;
+  const slices = Math.min(TIMELINE_MAX_POINTS, Math.ceil((samples[samples.length - 1].t - t0 + 1) / (TIMELINE_SECONDS * 1000)));
+  const out: (number | null)[] = [];
+  for (let i = 0; i < slices; i++) {
+    const inSlice = samples.filter((s) => Math.min(TIMELINE_MAX_POINTS - 1, Math.floor((s.t - t0) / (TIMELINE_SECONDS * 1000))) === i);
+    out.push(share(inSlice, (s) => s.face && s.yaw !== undefined && isFacing(s)));
+  }
+  return out;
+}
+
 export function summarize(samples: FrameSample[]): BodyLanguage {
   const seconds = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
   const faces = samples.filter((s) => s.face && s.yaw !== undefined);
-  const facing = (s: FrameSample) =>
-    Math.abs(s.yaw!) <= FACING_MAX_DEG && Math.abs(s.pitch!) <= FACING_MAX_DEG && (s.gazeAway ?? 0) < GAZE_AWAY_MAX;
+  const facing = isFacing;
 
   let blinks = 0;
   for (let i = 1; i < faces.length; i++) if ((faces[i].blink ?? 0) >= BLINK_MIN && (faces[i - 1].blink ?? 0) < BLINK_MIN) blinks++;
@@ -109,6 +169,8 @@ export function summarize(samples: FrameSample[]): BodyLanguage {
     framing: sized.length
       ? framing(median(sized.map((s) => s.faceSize!)), median(sized.map((s) => s.faceX!)), median(sized.map((s) => s.faceY!)))
       : null,
+    expression_mix: expressionMix(samples),
+    eye_contact_timeline: eyeContactTimeline(samples),
   };
 }
 
@@ -138,7 +200,20 @@ export function combine(parts: (BodyLanguage | null | undefined)[]): BodyLanguag
     shoulder_tilt_deg: avg("shoulder_tilt_deg", 1),
     hands_visible_ratio: avg("hands_visible_ratio"),
     framing: commonest,
+    expression_mix: combineMix(list),
+    eye_contact_timeline: null,
   };
+}
+
+function combineMix(list: BodyLanguage[]): ExpressionMix | null {
+  const has = list.filter((p) => p.expression_mix);
+  if (!has.length) return null;
+  const w = has.reduce((a, p) => a + p.seconds_analysed, 0);
+  const mix: ExpressionMix = { smiling: 0, neutral: 0, brow_lowered: 0, looking_away: 0 };
+  for (const k of Object.keys(mix) as (keyof ExpressionMix)[]) {
+    mix[k] = round(has.reduce((a, p) => a + p.expression_mix![k] * p.seconds_analysed, 0) / w, 3);
+  }
+  return mix;
 }
 
 export interface BodyReading {

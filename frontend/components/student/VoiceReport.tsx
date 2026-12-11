@@ -4,9 +4,10 @@ import Panel from "@/components/mc/Panel";
 import StatTile, { StatRow } from "@/components/mc/StatTile";
 import { Button } from "@/components/mc/Button";
 import type { VoiceReport } from "@/lib/voice/api";
-import { fillerRate, formatSeconds, paceReading, topItems, totals } from "@/lib/voice/summary";
+import { PACE_RANGE, fillerRate, formatSeconds, ownershipReading, paceReading, topItems, totals, wordStyle } from "@/lib/voice/summary";
 import { cn } from "@/lib/utils";
-import { bodyReadings, combine } from "@/lib/video/body";
+import { EXPRESSIONS, TIMELINE_SECONDS, bodyReadings, combine } from "@/lib/video/body";
+import { BarChart, ChartCard, Donut, StackedBars, Timeline } from "./InterviewCharts";
 
 const TONE_TEXT = { assured: "Assured", neutral: "Neutral", hesitant: "Hesitant", negative: "Negative" } as const;
 
@@ -23,7 +24,14 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
   const pace = paceReading(t.avgWpm);
   const buzz = list(t.buzzwords);
   const body = combine(report.answers.map((a) => a.body));
-  const firstAnswer = body ? 4 : 3;
+  const firstAnswer = body ? 5 : 4;
+  const style = report.answers.map((a) => wordStyle(a.transcript));
+  const ownership = ownershipReading({
+    self: style.reduce((x, w) => x + w.self, 0),
+    team: style.reduce((x, w) => x + w.team, 0),
+    numbers: style.reduce((x, w) => x + w.numbers, 0),
+  });
+  const numbersSaid = style.reduce((x, w) => x + w.numbers, 0);
 
   return (
     <div className="space-y-4">
@@ -41,7 +49,11 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
         </div>
       </Panel>
 
-      <Panel index="02" title="How you sounded" aside="measured, no AI">
+      <Panel index="02" title="Your interview in charts" aside="tap a bar for its value">
+        <InterviewCharts report={report} style={style} />
+      </Panel>
+
+      <Panel index="03" title="How you sounded" aside="measured, no AI">
         <ul className="space-y-4 text-sm leading-relaxed">
           <Line label="Pace" warn={pace.reading === "warn"}>
             {t.avgWpm ? `${t.avgWpm} words a minute on average. ` : ""}
@@ -57,6 +69,16 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
           <Line label="Buzzwords" warn={!!buzz}>
             {buzz ? `${buzz}. Back each one with an example, or drop it.` : "No empty buzzwords."}
           </Line>
+          {ownership && (
+            <Line label="Ownership" warn={ownership.warn}>
+              {ownership.text}
+            </Line>
+          )}
+          <Line label="Specifics" warn={numbersSaid < t.answers}>
+            {numbersSaid
+              ? `You gave ${numbersSaid} number${numbersSaid === 1 ? "" : "s"} (results, sizes, time). Concrete numbers make answers believable.`
+              : "You didn't give any numbers. Add a result, a size or a time (\"cut load time by 40%\") to make answers concrete."}
+          </Line>
           {t.liveliest !== null && t.flattest !== null && t.liveliest !== t.flattest && (
             <Line label="Voice">
               Your voice was most varied in answer {t.liveliest + 1} and flattest in answer {t.flattest + 1}. A flat voice can sound unsure or bored; aim
@@ -71,7 +93,7 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
       </Panel>
 
       {body && (
-        <Panel index="03" title="How you came across on camera" aside="measured on your device">
+        <Panel index="04" title="How you came across on camera" aside="measured on your device">
           <ul className="space-y-4 text-sm leading-relaxed">
             {bodyReadings(body).map((r) => (
               <Line key={r.label} label={r.label} warn={r.warn}>
@@ -191,5 +213,76 @@ function Line({ label, warn = false, children }: { label: string; warn?: boolean
       <span className={cn("label", warn ? "text-warn" : "text-dim")}>{label}</span>
       <span className="text-ink">{children}</span>
     </li>
+  );
+}
+
+const TONES = ["assured", "neutral", "hesitant", "negative"] as const;
+
+/** The report's numbers drawn several ways; every value is also written out in the answer panels below. */
+function InterviewCharts({ report, style }: { report: VoiceReport; style: ReturnType<typeof wordStyle>[] }) {
+  const q = (i: number) => `Q${i + 1}`;
+  const a = report.answers;
+  const toned = a.map((x) => x.review.tone).filter((x): x is (typeof TONES)[number] => !!x);
+  const body = combine(a.map((x) => x.body));
+  const mix = body?.expression_mix;
+  const timeline = a.map((x, i) => ({ label: q(i), points: x.body?.eye_contact_timeline ?? [] })).filter((s) => s.points.length > 0);
+  const maxWpm = Math.max(220, ...a.map((x) => Math.round(x.metrics.words_per_minute)));
+  const slips = a.map((x, i) => ({
+    label: q(i),
+    parts: [x.metrics.filler_count, Object.values(x.metrics.hedges).reduce((m, n) => m + n, 0), x.metrics.long_pauses, x.metrics.repetitions.length],
+  }));
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <ChartCard title="Answer quality" note="AI score for each answer, out of 5">
+        <BarChart data={a.map((x, i) => ({ label: q(i), value: x.review.content_score, unit: "/5" }))} max={5} ticks={[0, 1, 2, 3, 4, 5]} />
+      </ChartCard>
+
+      <ChartCard title="Speaking pace" note={`Words per minute; the shaded band is conversational pace (${PACE_RANGE[0]}-${PACE_RANGE[1]})`}>
+        <BarChart
+          data={a.map((x, i) => ({ label: q(i), value: x.metrics.word_count ? Math.round(x.metrics.words_per_minute) : null, unit: "" }))}
+          max={maxWpm}
+          band={PACE_RANGE}
+          ticks={[0, PACE_RANGE[0], PACE_RANGE[1], maxWpm]}
+        />
+      </ChartCard>
+
+      <ChartCard title="Slips per answer" note="Fillers, hedges, pauses of 2s+ and repeated words. Fewer is smoother.">
+        <StackedBars rows={slips} parts={["Fillers", "Hedges", "Long pauses", "Stumbles"]} />
+      </ChartCard>
+
+      <ChartCard title="Tone of your words" note="How each answer's wording came across, read by AI from the transcript">
+        {toned.length ? (
+          <Donut
+            slices={TONES.map((t) => ({ label: TONE_TEXT[t], value: toned.filter((x) => x === t).length }))}
+            centre={String(toned.length)}
+            centreNote={toned.length === 1 ? "answer rated" : "answers rated"}
+            format={(v) => String(v)}
+          />
+        ) : (
+          <p className="text-xs text-dim">The AI review was unavailable, so tone wasn&apos;t rated.</p>
+        )}
+      </ChartCard>
+
+      <ChartCard title="Ownership" note={'How often you said "I" versus "we" in each answer. Interviewers want to hear your part.'}>
+        <StackedBars rows={style.map((w, i) => ({ label: q(i), parts: [w.self, w.team] }))} parts={['"I" / "my"', '"we" / "our"']} />
+      </ChartCard>
+
+      {mix && body && (
+        <ChartCard title="Your face on camera" note="Share of camera time. Facial movements, not feelings.">
+          <Donut
+            slices={EXPRESSIONS.map((e) => ({ label: e.label, value: mix[e.key] }))}
+            centre={formatSeconds(body.seconds_analysed)}
+            centreNote="on camera"
+          />
+        </ChartCard>
+      )}
+
+      {timeline.length > 0 && (
+        <ChartCard title="Eye contact through the interview" note="Share of each 5-second stretch spent facing the screen" className="md:col-span-2">
+          <Timeline segments={timeline} secondsPerPoint={TIMELINE_SECONDS} />
+        </ChartCard>
+      )}
+    </div>
   );
 }

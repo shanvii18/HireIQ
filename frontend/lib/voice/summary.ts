@@ -70,3 +70,41 @@ export function formatSeconds(s: number): string {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 }
+
+export interface WordStyle {
+  /** "I", "me", "my", "mine", "myself": what you did yourself. */
+  self: number;
+  /** "we", "us", "our", "ours", "ourselves": what the team did. */
+  team: number;
+  /** Numbers said (17, 3.5, 40%, "two"…): concrete results and scale. */
+  numbers: number;
+}
+
+const SELF = new Set(["i", "me", "my", "mine", "myself", "i'm", "i've", "i'd", "i'll"]);
+const TEAM = new Set(["we", "us", "our", "ours", "ourselves", "we're", "we've", "we'd", "we'll"]);
+const NUMBER_WORDS = new Set(["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "hundred", "thousand", "million", "percent", "twice", "half"]);
+
+/** Counts from the transcript only: what was said, not how it was meant. */
+export function wordStyle(text: string): WordStyle {
+  const words = text.toLowerCase().replace(/[’]/g, "'").match(/[a-z']+|\d[\d.,]*%?/g) ?? [];
+  let self = 0;
+  let team = 0;
+  let numbers = 0;
+  for (const w of words) {
+    if (SELF.has(w)) self++;
+    else if (TEAM.has(w)) team++;
+    else if (/^\d/.test(w) || NUMBER_WORDS.has(w)) numbers++;
+  }
+  return { self, team, numbers };
+}
+
+/** Plain-English line on ownership: interviewers want to hear what *you* did. */
+export function ownershipReading(s: WordStyle): { text: string; warn: boolean } | null {
+  const total = s.self + s.team;
+  if (total < 3) return null;
+  const selfShare = s.self / total;
+  if (selfShare < 0.4) {
+    return { text: `You said "we" ${s.team} times and "I" ${s.self} times. Say what you yourself did, so the interviewer can credit you.`, warn: true };
+  }
+  return { text: `You said "I" ${s.self} times and "we" ${s.team} times: you made your own part clear.`, warn: false };
+}

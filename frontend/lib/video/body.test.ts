@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { framing, headPose, summarize, type FrameSample } from "./body";
+import { combine, expressionMix, eyeContactTimeline, framing, headPose, summarize, type FrameSample } from "./body";
 
 /** Column-major 4x4 for a rotation about the vertical axis (yaw) by `deg`. */
 function yawMatrix(deg: number): number[] {
@@ -103,4 +103,39 @@ it("bodyReadings flags low eye contact and tilted shoulders, praises the rest", 
   expect(good.filter((r) => r.warn)).toEqual([]);
   const bad = bodyReadings({ ...base, eye_contact_ratio: 0.3, shoulder_tilt_deg: 12 });
   expect(bad.filter((r) => r.warn).map((r) => r.label)).toEqual(["Eye contact", "Posture"]);
+});
+
+describe("expressionMix", () => {
+  it("gives each frame one label, so the parts add up to 1", () => {
+    const frames = [
+      frame(0, { smile: 0.8 }),
+      frame(100, { smile: 0.8, yaw: 40 }), // smiling but turned away: counts as looking away
+      frame(200, { browDown: 0.7 }),
+      frame(300),
+      { t: 400, face: false },
+    ];
+    const mix = expressionMix(frames)!;
+    expect(mix).toEqual({ smiling: 0.2, neutral: 0.2, brow_lowered: 0.2, looking_away: 0.4 });
+    expect(Object.values(mix).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+  });
+  it("is null with no frames", () => {
+    expect(expressionMix([])).toBeNull();
+  });
+});
+
+describe("eyeContactTimeline", () => {
+  it("is one point per 5 seconds", () => {
+    const frames = [frame(0), frame(2000, { yaw: 40 }), frame(6000), frame(11000, { yaw: 40 })];
+    expect(eyeContactTimeline(frames)).toEqual([0.5, 1, 0]);
+  });
+  it("stops at 60 points", () => {
+    const frames = Array.from({ length: 400 }, (_, i) => frame(i * 1000));
+    expect(eyeContactTimeline(frames)).toHaveLength(60);
+  });
+  it("comes out of summarize, and combine weights the mix by time", () => {
+    const a = summarize([frame(0, { smile: 0.9 }), frame(10_000, { smile: 0.9 })]);
+    const b = summarize([frame(0), frame(30_000)]);
+    expect(a.eye_contact_timeline).toEqual([1, null, 1]);
+    expect(combine([a, b])!.expression_mix).toEqual({ smiling: 0.25, neutral: 0.75, brow_lowered: 0, looking_away: 0 });
+  });
 });

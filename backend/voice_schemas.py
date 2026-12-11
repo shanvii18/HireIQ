@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -57,6 +57,18 @@ class VoiceFeatures(BaseModel):
     level_db: float | None = Field(default=None, ge=-160, le=0)
 
 
+Ratio = Annotated[float, Field(ge=0, le=1)]
+
+
+class ExpressionMix(BaseModel):
+    """Share of camera time per facial movement (one label per frame); not emotions."""
+
+    smiling: Ratio
+    neutral: Ratio
+    brow_lowered: Ratio
+    looking_away: Ratio
+
+
 class BodyLanguage(BaseModel):
     """Measured on the student's device by MediaPipe (lib/video/body.ts); video never uploaded."""
 
@@ -70,6 +82,9 @@ class BodyLanguage(BaseModel):
     shoulder_tilt_deg: float | None = Field(default=None, ge=0, le=90)
     hands_visible_ratio: float | None = Field(default=None, ge=0, le=1)
     framing: Literal["good", "too_close", "too_far", "off_centre"] | None = None
+    expression_mix: ExpressionMix | None = None
+    # One point per 5 seconds of a 5-minute answer at most (TIMELINE_MAX_POINTS in body.ts).
+    eye_contact_timeline: list[Ratio | None] | None = Field(default=None, max_length=60)
 
 
 class TranscriptionResponse(BaseModel):
