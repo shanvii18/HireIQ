@@ -18,7 +18,7 @@ from pymongo.errors import ConnectionFailure
 from ai_engine.preprocessing import preprocess
 from backend.config import get_settings
 from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
-from backend.routes import analysis, auth, placement, recruiter, students, upload
+from backend.routes import analysis, auth, placement, recruiter, students, upload, voice
 
 settings = get_settings()
 logging.basicConfig(
@@ -86,6 +86,7 @@ app.include_router(students.router)
 app.include_router(recruiter.router)
 app.include_router(analysis.router)
 app.include_router(upload.router)
+app.include_router(voice.router)
 
 
 @app.exception_handler(DatabaseNotConfiguredError)

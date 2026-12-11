@@ -351,3 +351,14 @@ Each entry: **what** we chose, **why**, and the **trade-off**.
 
 ### 61. Sign-in chooser and password eye
 - **What:** `/login` first asks "I have an account" or "I'm new here", then shows the form. Password fields on sign-in and sign-up have a show/hide button (`PasswordField`, with `aria-pressed`).
+
+## Phase 16 — Voice interview
+
+### 62. Spoken mock interview, measured rather than judged
+- **What:** a "Voice interview" tab next to the text chat. The browser reads each question aloud (Web Speech API), records the answer (MediaRecorder, 32 kbps), and sends it to `POST /students/me/voice-interview/transcribe`. Whisper (`whisper-large-v3-turbo` on Groq's free tier) returns the text with word timings; the audio is then dropped, never stored.
+- **Delivery numbers, no AI:** `ai_engine/speech_metrics.py` computes pace (words a minute over the talking time), filler words, long pauses (2 s or more), repeated words, hedges and buzzwords from the transcript and timings. The browser measures pitch variation (autocorrelation, in semitones) and loudness variation from the raw audio (`lib/voice/features.ts`), so the server needs no ffmpeg.
+- **Content review:** one LLM call rates each answer 1-5 with reasons, a tone label for the words, and a stronger answer that must stay true to the resume. Transcripts pass the chat's injection screen first; a flagged answer is not sent to the model.
+- **Not a "confidence score":** there is no data to validate one, and inferring emotions to judge people is restricted in hiring (EU AI Act). The report shows measurements with plain explanations, compares the student's answers with each other for voice variation instead of using an invented cut-off, and is visible only to the student.
+- **Whisper drops "um":** a disfluent prompt keeps most fillers; the report says the count is a floor. On silence Whisper can echo its prompt, so an echo is treated as no answer.
+- **Pace range:** 110-170 words a minute, the range commonly given in public-speaking guidance; used only to describe pace.
+- **Checked:** a full 3-question interview in headless Edge with a fake microphone playing a recorded answer, against the real Groq and Atlas: questions, transcripts, delivery numbers and the AI review all came back, with no console errors.

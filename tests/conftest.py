@@ -69,7 +69,27 @@ class RoutingFakeProvider(FakeProvider):
                 "keywords_to_add": ["docker"],
                 "tips": ["Add a GitHub link"],
             }
-        if "interview questions" in user:
+        if "reviewing a candidate's spoken" in user:
+            return {
+                "answers": [
+                    {
+                        "index": 1,
+                        "content_score": 4,
+                        "verdict": "Clear answer with a real project.",
+                        "strengths": ["Names the model and the data"],
+                        "improvements": ["Give the accuracy number"],
+                        "tone": "Assured",
+                        "tone_evidence": "I built",
+                        "better_answer": "I built a crop yield model in scikit-learn that ...",
+                    }
+                ],
+                "overall": {
+                    "summary": "Good start.",
+                    "strengths": ["Specific"],
+                    "focus_next": ["Fewer fillers"],
+                },
+            }
+        if "interview questions" in user or "spoken mock interview for the job" in user:
             return {
                 "questions": [
                     {
