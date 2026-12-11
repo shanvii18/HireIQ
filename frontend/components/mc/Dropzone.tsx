@@ -2,12 +2,15 @@
 
 import { useId, useState } from "react";
 import { FileText, Upload } from "lucide-react";
+import { snapshotFile, UNREADABLE_FILE } from "@/lib/fileSnapshot";
 import { formatBytes, MAX_FILE_MB } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
 interface DropzoneProps {
   file: File | null;
   onFile: (file: File | null) => void;
+  /** Called when the phone will not hand over the file's bytes. */
+  onError?: (message: string) => void;
   disabled?: boolean;
 }
 
@@ -15,15 +18,30 @@ interface DropzoneProps {
  * PDF picker that also accepts drag-and-drop. A real <input type="file"> sits
  * inside the <label>, so keyboard and screen-reader users get the native picker.
  */
-export default function Dropzone({ file, onFile, disabled = false }: DropzoneProps) {
+export default function Dropzone({ file, onFile, onError, disabled = false }: DropzoneProps) {
   const id = useId();
   const [dragging, setDragging] = useState(false);
+  const [reading, setReading] = useState(false);
+
+  // Copy the file into memory now, so the upload never re-reads it from the phone.
+  const take = async (picked: File | null | undefined) => {
+    if (!picked) return onFile(null);
+    setReading(true);
+    try {
+      onFile(await snapshotFile(picked));
+    } catch {
+      onFile(null);
+      onError?.(UNREADABLE_FILE);
+    } finally {
+      setReading(false);
+    }
+  };
 
   const onDrop = (e: React.DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
     setDragging(false);
     if (disabled) return;
-    onFile(e.dataTransfer.files?.[0] ?? null);
+    void take(e.dataTransfer.files?.[0]);
   };
 
   return (
@@ -45,11 +63,19 @@ export default function Dropzone({ file, onFile, disabled = false }: DropzonePro
         id={id}
         type="file"
         accept=".pdf,application/pdf"
-        disabled={disabled}
+        disabled={disabled || reading}
         className="sr-only"
-        onChange={(e) => onFile(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = ""; // so picking the same file again still fires onChange
+          void take(picked);
+        }}
       />
-      {file ? (
+      {reading ? (
+        <p className="text-sm text-dim" role="status">
+          Opening your PDF…
+        </p>
+      ) : file ? (
         <>
           <FileText aria-hidden className="h-8 w-8 text-accent" strokeWidth={1.5} />
           <div>

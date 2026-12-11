@@ -73,7 +73,15 @@ export default function ResumeCard({ resume, onChange }: { resume: ResumeMeta | 
     >
       {showUpload ? (
         <div className="grid gap-5 lg:grid-cols-[1fr_18rem] lg:items-end">
-          <Dropzone file={file} onFile={setFile} disabled={busy} />
+          <Dropzone
+            file={file}
+            onFile={(f) => {
+              setFile(f);
+              if (f) setError(null);
+            }}
+            onError={setError}
+            disabled={busy}
+          />
           <div className="space-y-3">
             <p className="text-sm leading-relaxed text-dim">
               Save one resume and reuse it for every comparison. Recruiters see it only for roles you are eligible for, and you
