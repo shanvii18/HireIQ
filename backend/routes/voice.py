@@ -155,6 +155,7 @@ def report(data: VoiceReportRequest, db: DB, user: Student) -> VoiceReportRespon
                 transcript=a.transcript,
                 metrics=a.metrics,
                 voice=a.voice,
+                body=a.body,
                 review=AnswerReviewOut(**asdict(r)),
             )
             for a, r in zip(data.answers, review.answers, strict=True)

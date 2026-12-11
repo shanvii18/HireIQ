@@ -6,6 +6,7 @@ import { Button } from "@/components/mc/Button";
 import type { VoiceReport } from "@/lib/voice/api";
 import { fillerRate, formatSeconds, paceReading, topItems, totals } from "@/lib/voice/summary";
 import { cn } from "@/lib/utils";
+import { bodyReadings, combine } from "@/lib/video/body";
 
 const TONE_TEXT = { assured: "Assured", neutral: "Neutral", hesitant: "Hesitant", negative: "Negative" } as const;
 
@@ -21,6 +22,8 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
   const avg = scored.length ? Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10 : null;
   const pace = paceReading(t.avgWpm);
   const buzz = list(t.buzzwords);
+  const body = combine(report.answers.map((a) => a.body));
+  const firstAnswer = body ? 4 : 3;
 
   return (
     <div className="space-y-4">
@@ -67,12 +70,29 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
         </p>
       </Panel>
 
+      {body && (
+        <Panel index="03" title="How you came across on camera" aside="measured on your device">
+          <ul className="space-y-4 text-sm leading-relaxed">
+            {bodyReadings(body).map((r) => (
+              <Line key={r.label} label={r.label} warn={r.warn}>
+                {r.text}
+              </Line>
+            ))}
+          </ul>
+          <p className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-faint">
+            Measured from {formatSeconds(body.seconds_analysed)} of camera time by MediaPipe on your device; the video was never uploaded or
+            recorded. &quot;Facing the screen&quot; means your head and eyes pointed at it within about 15°. The cut-offs are coaching rules of
+            thumb, not a judgement of you.
+          </p>
+        </Panel>
+      )}
+
       {report.answers.map((a, i) => {
         const r = a.review;
         return (
           <Panel
             key={i}
-            index={String(i + 3).padStart(2, "0")}
+            index={String(i + firstAnswer).padStart(2, "0")}
             title={`Answer ${i + 1}`}
             aside={r.content_score !== null ? <span className="num text-accent">{r.content_score}/5</span> : "not scored"}
           >
@@ -95,6 +115,18 @@ export default function VoiceReportView({ report, onRestart }: { report: VoiceRe
                 <div>
                   <dt className="inline text-faint">tone of words </dt>
                   <dd className="inline text-ink">{TONE_TEXT[r.tone]}</dd>
+                </div>
+              )}
+              {a.body?.eye_contact_ratio != null && (
+                <div>
+                  <dt className="inline text-faint">facing screen </dt>
+                  <dd className="inline text-ink">{Math.round(a.body.eye_contact_ratio * 100)}%</dd>
+                </div>
+              )}
+              {a.body?.smile_ratio != null && (
+                <div>
+                  <dt className="inline text-faint">smiling </dt>
+                  <dd className="inline text-ink">{Math.round(a.body.smile_ratio * 100)}%</dd>
                 </div>
               )}
               {a.voice?.pitch_variation_semitones != null && (

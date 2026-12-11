@@ -61,7 +61,7 @@ export default function InterviewPage() {
 }
 
 function Interview({ target, title }: { target: ReportTarget; title: string }) {
-  const [mode, setMode] = useState<"text" | "voice">("text");
+  const [mode, setMode] = useState<"text" | "voice" | "video">("text");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -134,7 +134,8 @@ function Interview({ target, title }: { target: ReportTarget; title: string }) {
         {(
           [
             ["text", "Text chat"],
-            ["voice", "Voice interview"],
+            ["voice", "Voice"],
+            ["video", "Video"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -144,20 +145,22 @@ function Interview({ target, title }: { target: ReportTarget; title: string }) {
             aria-selected={mode === key}
             onClick={() => setMode(key)}
             className={cn(
-              "h-10 px-5 font-mono text-xs uppercase tracking-[0.14em]",
+              "h-10 px-4 font-mono text-xs uppercase tracking-[0.14em]",
               mode === key
                 ? "bg-accent text-accent-ink"
                 : "text-dim hover:text-ink",
             )}
           >
             {label}
+            {key !== "text" && <span className="hidden sm:inline"> interview</span>}
           </button>
         ))}
       </div>
 
-      {mode === "voice" ? (
+      {mode !== "text" ? (
         <div className="mt-6">
-          <VoiceInterview target={target} />
+          {/* key: switching voice <-> video starts a fresh interview (and stops the camera) */}
+          <VoiceInterview key={mode} target={target} video={mode === "video"} />
         </div>
       ) : (
         <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_20rem]">

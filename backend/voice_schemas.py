@@ -49,12 +49,27 @@ class DeliveryMetricsModel(BaseModel):
 
 
 class VoiceFeatures(BaseModel):
-    """Measured in the browser from the raw audio (lib/audioFeatures.ts)."""
+    """Measured in the browser from the raw audio (lib/voice/features.ts)."""
 
     pitch_variation_semitones: float | None = Field(default=None, ge=0, le=48)
     volume_variation_db: float | None = Field(default=None, ge=0, le=120)
     voiced_ratio: float | None = Field(default=None, ge=0, le=1)
     level_db: float | None = Field(default=None, ge=-160, le=0)
+
+
+class BodyLanguage(BaseModel):
+    """Measured on the student's device by MediaPipe (lib/video/body.ts); video never uploaded."""
+
+    seconds_analysed: float = Field(ge=0, le=3600)
+    in_frame_ratio: float = Field(ge=0, le=1)
+    eye_contact_ratio: float | None = Field(default=None, ge=0, le=1)
+    head_movement_deg: float | None = Field(default=None, ge=0, le=180)
+    smile_ratio: float | None = Field(default=None, ge=0, le=1)
+    brow_furrow_ratio: float | None = Field(default=None, ge=0, le=1)
+    blinks_per_minute: float | None = Field(default=None, ge=0, le=600)
+    shoulder_tilt_deg: float | None = Field(default=None, ge=0, le=90)
+    hands_visible_ratio: float | None = Field(default=None, ge=0, le=1)
+    framing: Literal["good", "too_close", "too_far", "off_centre"] | None = None
 
 
 class TranscriptionResponse(BaseModel):
@@ -67,6 +82,7 @@ class VoiceAnswerIn(BaseModel):
     transcript: str = Field(default="", max_length=8000)
     metrics: DeliveryMetricsModel
     voice: VoiceFeatures | None = None
+    body: BodyLanguage | None = None
 
 
 class VoiceReportRequest(VoiceTarget):
@@ -89,6 +105,7 @@ class VoiceAnswerOut(BaseModel):
     transcript: str
     metrics: DeliveryMetricsModel
     voice: VoiceFeatures | None
+    body: BodyLanguage | None = None
     review: AnswerReviewOut
 
 

@@ -1,6 +1,7 @@
 /** Client for the spoken mock interview (backend/routes/voice.py). */
 
 import { request, type QuestionType, type ReportTarget } from "../api";
+import type { BodyLanguage } from "../video/body";
 
 export interface VoiceQuestion {
   question: string;
@@ -51,6 +52,8 @@ export interface VoiceAnswer {
   transcript: string;
   metrics: DeliveryMetrics;
   voice: VoiceFeatures | null;
+  /** Video interview only: camera measurements made on the device. */
+  body?: BodyLanguage | null;
 }
 
 export interface VoiceReport {

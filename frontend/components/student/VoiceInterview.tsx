@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, RotateCcw, Square, Volume2 } from "lucide-react";
+import { Camera, Mic, RotateCcw, Square, Volume2 } from "lucide-react";
 import Panel from "@/components/mc/Panel";
 import { Arrow, Button } from "@/components/mc/Button";
 import { FormError } from "@/components/mc/Field";
@@ -13,15 +13,20 @@ import { MAX_ANSWER_SECONDS, MicError, recordingSupported, startRecording, type 
 import { canSpeak, speak, stopSpeaking } from "@/lib/voice/speak";
 import { formatSeconds } from "@/lib/voice/summary";
 import { cn } from "@/lib/utils";
+import { summarize } from "@/lib/video/body";
+import { CameraError, createTracker, openCamera, type Tracker } from "@/lib/video/tracker";
 
 type Phase = "intro" | "loading" | "asking" | "recording" | "processing" | "review" | "reporting" | "report";
 const COUNTS = [3, 5, 8] as const;
 
 const message = (err: unknown) =>
-  err instanceof MicError || err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
+  err instanceof MicError || err instanceof CameraError || err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
 
-/** Spoken mock interview: the browser reads each question, the student answers aloud. */
-export default function VoiceInterview({ target }: { target: ReportTarget }) {
+/**
+ * Spoken mock interview: the browser reads each question, the student answers aloud.
+ * With `video`, the camera is on and MediaPipe measures body language on the device.
+ */
+export default function VoiceInterview({ target, video = false }: { target: ReportTarget; video?: boolean }) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [count, setCount] = useState<number>(5);
   const [questions, setQuestions] = useState<VoiceQuestion[]>([]);
@@ -33,15 +38,40 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
   const recording = useRef<Recording | null>(null);
+  const [camera, setCamera] = useState<MediaStream | null>(null);
+  const [cameraNote, setCameraNote] = useState<string | null>(null);
+  const preview = useRef<HTMLVideoElement | null>(null);
+  const tracker = useRef<Tracker | null>(null);
+  const title = video ? "Video interview" : "Voice interview";
 
-  // Stop the mic and the voice if the student leaves the page mid-answer.
+  const cameraRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = () => {
+    tracker.current?.close();
+    tracker.current = null;
+    cameraRef.current?.getTracks().forEach((t) => t.stop());
+    cameraRef.current = null;
+    setCamera(null);
+  };
+
+  // Stop the mic, camera and voice if the student leaves the page mid-interview.
   useEffect(
     () => () => {
       recording.current?.cancel();
       stopSpeaking();
+      tracker.current?.close();
+      cameraRef.current?.getTracks().forEach((t) => t.stop());
     },
     [],
   );
+
+  // Show the camera in the preview box once both exist.
+  useEffect(() => {
+    if (preview.current && camera && preview.current.srcObject !== camera) {
+      preview.current.srcObject = camera;
+      void preview.current.play().catch(() => {});
+    }
+  });
 
   const ask = async (qs: VoiceQuestion[], i: number) => {
     setIndex(i);
@@ -54,6 +84,18 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
     setError(null);
     setPhase("loading");
     try {
+      if (video && !camera) {
+        const stream = await openCamera();
+        cameraRef.current = stream;
+        setCamera(stream);
+        setCameraNote(null);
+        try {
+          tracker.current = await createTracker(() => preview.current);
+        } catch {
+          // The interview still works without body-language numbers.
+          setCameraNote("Camera analysis could not load on this device, so the report covers your answers and voice only.");
+        }
+      }
       const res = await voice.questions(target, count);
       setQuestions(res.questions);
       setAnswers([]);
@@ -69,6 +111,7 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
     stopSpeaking();
     try {
       recording.current = await startRecording();
+      tracker.current?.begin();
       setSeconds(0);
       setPhase("recording");
     } catch (err) {
@@ -80,6 +123,7 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
     const rec = recording.current;
     if (!rec) return;
     recording.current = null;
+    const frames = tracker.current?.end() ?? [];
     setPhase("processing");
     try {
       const blob = await rec.stop();
@@ -89,7 +133,7 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
         setPhase("asking");
         return;
       }
-      setCurrent(toAnswer(questions[index].question, text, features));
+      setCurrent({ ...toAnswer(questions[index].question, text, features), body: frames.length ? summarize(frames) : null });
       setPhase("review");
     } catch (err) {
       setError(message(err));
@@ -133,6 +177,7 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
   const restart = () => {
     recording.current?.cancel();
     stopSpeaking();
+    stopCamera();
     setReport(null);
     setAnswers([]);
     setError(null);
@@ -143,8 +188,15 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
 
   if (phase === "intro" || phase === "loading") {
     return (
-      <Panel index="01" title="Voice interview" aside="audio">
+      <Panel index="01" title={title} aside={video ? "camera + audio" : "audio"}>
         <div className="max-w-2xl space-y-5">
+          {video && (
+            <p className="text-sm leading-relaxed text-dim">
+              Like a real video interview: your camera stays on while you answer. On your own device, the camera view is measured for eye
+              contact, head movement, smiling, posture and whether you use your hands. <span className="text-ink">The video never leaves your
+              device and is never recorded</span>; only the numbers go into your report.
+            </p>
+          )}
           <p className="text-sm leading-relaxed text-dim">
             The interviewer reads each question aloud. Tap <span className="text-ink">Answer</span>, speak as you would in a real interview, then
             tap <span className="text-ink">Done</span>. At the end you get a report on what you said and how you said it: pace, filler words,
@@ -176,9 +228,25 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
               ))}
             </div>
           </fieldset>
+          {video && (
+            <p className="text-xs text-faint">
+              <Camera aria-hidden className="mr-1.5 inline h-3.5 w-3.5" />
+              Sit facing a light, with your head and shoulders in view. The first start downloads the camera models (about 30 MB).
+            </p>
+          )}
           <FormError>{error}</FormError>
           <Button onClick={begin} disabled={phase === "loading" || !recordingSupported()}>
-            {phase === "loading" ? "Preparing questions…" : <>Start voice interview <Arrow /></>}
+            {phase === "loading" ? (
+              video ? (
+                "Starting camera…"
+              ) : (
+                "Preparing questions…"
+              )
+            ) : (
+              <>
+                Start {video ? "video" : "voice"} interview <Arrow />
+              </>
+            )}
           </Button>
         </div>
       </Panel>
@@ -187,7 +255,7 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
 
   const q = questions[index];
   return (
-    <Panel index="01" title="Voice interview" aside={<span className="num">question {index + 1} of {questions.length}</span>}>
+    <Panel index="01" title={title} aside={<span className="num">question {index + 1} of {questions.length}</span>}>
       <div className="mx-auto flex max-w-2xl flex-col gap-6">
         <div aria-hidden className="flex gap-1">
           {questions.map((_, i) => (
@@ -210,6 +278,18 @@ export default function VoiceInterview({ target }: { target: ReportTarget }) {
             </button>
           )}
         </div>
+
+        {video && (
+          <div className="relative mx-auto aspect-[4/3] w-full max-w-[15rem] sm:max-w-sm overflow-hidden border border-line-strong bg-raised">
+            <video ref={preview} muted playsInline autoPlay className="h-full w-full -scale-x-100 object-cover" aria-label="Your camera" />
+            {phase === "recording" && (
+              <span className="absolute left-2 top-2 flex items-center gap-1.5 bg-bg/80 px-2 py-1 font-mono text-[10px] uppercase tracking-widest text-ink">
+                <span className="h-2 w-2 rounded-full bg-bad" /> {cameraNote ? "rec" : "measuring"}
+              </span>
+            )}
+          </div>
+        )}
+        {cameraNote && <p className="text-xs text-warn">{cameraNote}</p>}
 
         {phase === "asking" && (
           <div className="space-y-3">
