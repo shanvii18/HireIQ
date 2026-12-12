@@ -2,41 +2,17 @@
  * Camera analysis with Google MediaPipe, entirely on the device: video frames
  * never leave the browser. Only the summary numbers (body.ts) go into the report.
  *
- * The engine (about 15 MB) and three models (about 17 MB) are fetched from public
- * CDNs the first time, then cached by the browser.
+ * The engine and three models (assets.ts) are downloaded once with progress and
+ * kept in the browser's Cache Storage.
  */
 
 import type { FrameSample } from "./body";
 import { headPose } from "./body";
-
-const VERSION = "1.3.0"; // keep in step with @mediapipe/tasks-vision in package.json
-const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`;
-const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+import { WASM_LOADER, loadAssets, type LoadProgress } from "./assets";
 const FRAME_MS = 160; // about 6 analysed frames a second
 const POSE_EVERY = 3; // pose and hands on every third analysed frame
 
 export class CameraError extends Error {}
-
-export async function openCamera(): Promise<MediaStream> {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    throw new CameraError("This browser can't use the camera. Please use an up-to-date Chrome, Edge or Safari.");
-  }
-  try {
-    return await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false,
-    });
-  } catch (err) {
-    const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
-    throw new CameraError(
-      denied
-        ? "Camera access is blocked. Allow the camera for this site in your browser settings, then try again."
-        : "We couldn't start a camera. Check that one is connected and not used by another app.",
-    );
-  }
-}
 
 export interface Tracker {
   begin: () => void;
@@ -49,9 +25,9 @@ type Shape = { categoryName: string; score: number };
 const pick = (shapes: Shape[], name: string) => shapes.find((s) => s.categoryName === name)?.score ?? 0;
 const both = (shapes: Shape[], base: string) => (pick(shapes, `${base}Left`) + pick(shapes, `${base}Right`)) / 2;
 
-export async function createTracker(getVideo: () => HTMLVideoElement | null): Promise<Tracker> {
-  const { FilesetResolver, FaceLandmarker, HandLandmarker, PoseLandmarker } = await import("@mediapipe/tasks-vision");
-  const files = await FilesetResolver.forVisionTasks(WASM);
+export async function createTracker(getVideo: () => HTMLVideoElement | null, onProgress: (p: LoadProgress) => void = () => {}): Promise<Tracker> {
+  const [{ FaceLandmarker, HandLandmarker, PoseLandmarker }, assets] = await Promise.all([import("@mediapipe/tasks-vision"), loadAssets(onProgress)]);
+  const files = { wasmLoaderPath: WASM_LOADER, wasmBinaryPath: assets.wasmBinaryUrl };
   // GPU is faster, but not every phone supports it: fall back to CPU.
   const make = async <T>(create: (delegate: "GPU" | "CPU") => Promise<T>) => {
     try {
@@ -62,7 +38,7 @@ export async function createTracker(getVideo: () => HTMLVideoElement | null): Pr
   };
   const face = await make((delegate) =>
     FaceLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: FACE_MODEL, delegate },
+      baseOptions: { modelAssetBuffer: assets.face, delegate },
       runningMode: "VIDEO",
       numFaces: 1,
       outputFaceBlendshapes: true,
@@ -71,7 +47,7 @@ export async function createTracker(getVideo: () => HTMLVideoElement | null): Pr
   );
   const pose = await make((delegate) =>
     PoseLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: POSE_MODEL, delegate },
+      baseOptions: { modelAssetBuffer: assets.pose, delegate },
       runningMode: "VIDEO",
       numPoses: 1,
     }),
@@ -80,7 +56,7 @@ export async function createTracker(getVideo: () => HTMLVideoElement | null): Pr
   // the pose model guesses wrists even when they are out of the picture.
   const hands = await make((delegate) =>
     HandLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: HAND_MODEL, delegate },
+      baseOptions: { modelAssetBuffer: assets.hand, delegate },
       runningMode: "VIDEO",
       numHands: 2,
       minHandDetectionConfidence: 0.6,
@@ -159,6 +135,7 @@ export async function createTracker(getVideo: () => HTMLVideoElement | null): Pr
       face.close();
       pose.close();
       hands.close();
+      assets.release();
     },
   };
 }

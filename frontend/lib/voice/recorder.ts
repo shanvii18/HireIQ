@@ -17,36 +17,31 @@ export interface Recording {
   cancel: () => void;
 }
 
-export async function startRecording(): Promise<Recording> {
+/**
+ * Record one answer from an already-open stream (media.ts). The microphone track
+ * is shared across answers, so stopping a recording leaves it running.
+ */
+export async function startRecording(source: MediaStream): Promise<Recording> {
   if (!recordingSupported()) {
     throw new MicError("This browser can't record audio. Please update it, or use Chrome, Edge or Safari.");
   }
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  } catch (err) {
-    const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
-    throw new MicError(
-      denied
-        ? "Microphone access is blocked. Allow the microphone for this site in your browser settings, then try again."
-        : "We couldn't find a microphone. Check that one is connected and not used by another app.",
-    );
-  }
+  const tracks = source.getAudioTracks().filter((t) => t.readyState === "live");
+  if (!tracks.length) throw new MicError("We lost the microphone. Check that no other app is using it, then tap Answer again.");
+  const stream = new MediaStream(tracks);
   const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   const rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32000 });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
 
   const ctx = new AudioContext();
+  // Phones start an AudioContext suspended unless a tap created it; this runs right after the Answer tap.
+  if (ctx.state === "suspended") await ctx.resume().catch(() => {});
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 512;
   ctx.createMediaStreamSource(stream).connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
 
-  const release = () => {
-    stream.getTracks().forEach((t) => t.stop());
-    void ctx.close();
-  };
+  const release = () => void ctx.close();
   rec.start(1000);
 
   return {
