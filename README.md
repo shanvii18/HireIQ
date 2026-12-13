@@ -267,12 +267,12 @@ From `notebooks/resume_classifier.ipynb`, run once on a free Colab T4 ([model ca
 
 Inference: 12.2 ms per resume on the T4, 244 ms on the Colab CPU. Caveats: one run with one seed; inputs cut to 256 tokens (86% of test resumes were longer); the dataset is not Indian campus resumes. The model is **not** used for ranking (see decision 56); it shows the PyTorch/MLflow workflow and could later suggest categories to staff.
 
-## Future work
+## Future works
 
 - A held-out evaluation set of real (consented, anonymised) campus resumes and postings; the current sets are synthetic and small.
 - Decide, with staff, whether the classifier's category suggestions help them browse resumes, and measure it on consented campus resumes first.
 - A stored score per (resume, opening), refreshed on upload or JD edit, if batch sizes outgrow on-request ranking.
-- A shared rate-limit store (Redis) before running more than one API container.
+- A shared rate-limit store (Redis) before running more than one API container.   
 - A learned prompt-injection classifier as a fourth guardrail layer, measured on a new held-out set.
 
 ## Author
