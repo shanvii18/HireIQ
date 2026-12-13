@@ -113,3 +113,60 @@ class InterviewResponse(BaseModel):
     reply: str
     status: Literal["ok", "blocked", "withheld", "unavailable"]
     reasons: list[str] = Field(description="Guardrail codes when blocked or withheld")
+
+
+# ---------- Ask HireIQ (chat about resume fit) ----------
+
+
+class AskTarget(_In):
+    """What the last reply was about; the client sends it back so follow-ups keep it."""
+
+    company: str | None = Field(default=None, max_length=100)
+    role: str | None = Field(default=None, max_length=40)
+    jd_text: str | None = Field(default=None, min_length=MIN_TEXT, max_length=MAX_TEXT)
+
+
+class AskRequest(_In):
+    message: str = Field(min_length=1, max_length=4000)
+    history: list[ChatTurnIn] = Field(default_factory=list, max_length=60)
+    target: AskTarget | None = None
+
+
+class AskScores(BaseModel):
+    ats_score: float
+    skill_match_percent: float
+    cosine_score: float
+    matched_skills: list[str]
+    missing_skills: list[str]
+    inferred_skills: dict[str, list[str]]
+
+
+class AskResponse(BaseModel):
+    status: Literal["ok", "need_target", "blocked"]
+    reply: str
+    target: AskTarget | None
+    label: str | None = Field(description='e.g. "Google · SDE-1 / Software Engineer (new grad)"')
+    jd_text: str | None = Field(description="The JD the scores used (sample or pasted)")
+    sample_jd: bool = Field(description="True if jd_text is HireIQ's sample, not a real posting")
+    scores: AskScores | None
+    shortlist_line: int
+    suggestions: list[str] = Field(description="Short messages the student can tap to send")
+    reasons: list[str] = Field(description="Guardrail codes when blocked")
+    llm_used: str
+
+
+class LibraryRole(BaseModel):
+    key: str
+    title: str
+
+
+class LibraryCompany(BaseModel):
+    name: str
+    kind: str
+    kind_label: str
+    roles: list[LibraryRole]
+
+
+class JobLibrary(BaseModel):
+    companies: list[LibraryCompany]
+    note: str = Field(description="Shown wherever a sample JD is used")

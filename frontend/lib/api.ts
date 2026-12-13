@@ -265,6 +265,51 @@ export interface InterviewReply {
   reasons: string[];
 }
 
+// ---- Ask HireIQ (chat about resume fit) ----
+
+export interface AskTarget {
+  company: string | null;
+  role: string | null;
+  jd_text: string | null;
+}
+
+export interface AskScores {
+  ats_score: number;
+  skill_match_percent: number;
+  cosine_score: number;
+  matched_skills: string[];
+  missing_skills: string[];
+  inferred_skills: Record<string, string[]>;
+}
+
+export interface AskReply {
+  status: "ok" | "need_target" | "blocked";
+  reply: string;
+  target: AskTarget | null;
+  /** "Google · SDE-1 / Software Engineer (new grad)" */
+  label: string | null;
+  jd_text: string | null;
+  /** True when jd_text is HireIQ's sample, not the company's real posting. */
+  sample_jd: boolean;
+  scores: AskScores | null;
+  shortlist_line: number;
+  suggestions: string[];
+  reasons: string[];
+  llm_used: string;
+}
+
+export interface LibraryCompany {
+  name: string;
+  kind: string;
+  kind_label: string;
+  roles: { key: string; title: string }[];
+}
+
+export interface JobLibrary {
+  companies: LibraryCompany[];
+  note: string;
+}
+
 /** What a report was run against; the optimizer reuses it. */
 export type ReportTarget = { kind: "jd"; jd_text: string } | { kind: "opening"; opening_id: string };
 
@@ -298,6 +343,9 @@ export const student = {
       method: "POST",
       json: { ...(target.kind === "jd" ? { jd_text: target.jd_text } : { opening_id: target.opening_id }), history, message },
     }),
+  ask: (message: string, history: ChatTurn[], target: AskTarget | null) =>
+    request<AskReply>("/students/me/ask", { method: "POST", json: { message, history, target } }),
+  jobLibrary: () => request<JobLibrary>("/students/me/job-library"),
   optimize: (target: ReportTarget) =>
     request<OptimizeResponse>("/students/me/optimize", {
       method: "POST",

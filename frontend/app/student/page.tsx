@@ -22,6 +22,13 @@ const OPTIONS = [
     input: "Campus openings",
     href: "/student/companies",
   },
+  {
+    code: "C",
+    title: "Ask about any company",
+    body: "Ask in your own words: \"Is my resume good for Google SDE-1?\" Search 50+ well-known companies and their roles, or paste a real JD for the most accurate match.",
+    input: "Chat",
+    href: "/student/ask",
+  },
 ] as const;
 
 /** null = no resume yet (404), undefined = still loading. */
@@ -60,7 +67,7 @@ export default function StudentPage() {
         )}
       </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {OPTIONS.map((o) => {
           const content = (
             <>

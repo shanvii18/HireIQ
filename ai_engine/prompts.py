@@ -7,6 +7,7 @@ from the code that sends them.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 SYSTEM_JSON_ONLY = (
@@ -248,4 +249,75 @@ def build_voice_report_prompt(resume: str, jd: str, answers: list[tuple[str, str
     )
     return VOICE_REPORT_TEMPLATE.format(
         resume=clip(resume, 6_000), jd=clip(jd, 4_000), answers=blocks
+    )
+
+
+ASK_TEMPLATE = """A student is chatting with HireIQ about whether their resume fits a job.
+Answer their latest message like a friendly, honest senior who has read the resume.
+
+Rules:
+- Reply in the same language and style as the student's message (English, Hindi or Hinglish).
+- Base every claim on <resume>, <job_description> and <system_scores>. The scores are
+  computed by code and are final: quote them, never change or recompute them.
+- Never promise selection and never give a chance or probability of being selected:
+  nobody can know that from a resume. Say what the score means instead: the shortlist
+  line is {shortlist}/100, and a resume above it matches the JD well enough that a
+  screener would likely read it closely.
+- skills_shown_by_evidence are present (shown through tools or projects): never call
+  them missing. Call a skill missing only if nothing in the resume shows it.
+- Do not invent projects, numbers or experience the resume does not contain.
+- If sample_jd is true, the JD is HireIQ's sample for this kind of role, not the
+  company's official posting; do not quote it as the company's words.
+- First message about a job: a one-line verdict, what already matches (with evidence
+  from the resume), the 2-3 most important gaps, and 2-3 concrete next steps.
+- Follow-up messages (<conversation_so_far> is not empty): answer only what was
+  asked; do not repeat the verdict or the lists from earlier replies.
+- Write scores as whole numbers, e.g. "50/100".
+- Talk to the student directly as "you" (this overrides "the candidate"). Use plain
+  words such as "score", "skill match" and "wording match"; never field names such
+  as ats_score or skill_match_percent.
+- Under 220 words. Plain text; short "- " bullets are fine; no markdown headings.
+
+<resume>
+{resume}
+</resume>
+
+<job_description>
+{jd}
+</job_description>
+
+<system_scores>
+{scores}
+</system_scores>
+
+<conversation_so_far>
+{history}
+</conversation_so_far>
+
+<student_message>
+{message}
+</student_message>
+
+Return JSON: {{"reply": "..."}}"""
+
+MAX_ASK_HISTORY_CHARS = 3_000
+
+
+def build_ask_prompt(
+    resume: str,
+    jd: str,
+    scores: dict[str, Any],
+    history: Sequence[tuple[str, str]],
+    message: str,
+    shortlist: int,
+) -> str:
+    """Prompt for one chat reply about resume fit. `history` is (role, text) pairs, oldest first."""
+    past = "\n".join(f"{role}: {text}" for role, text in history)
+    return ASK_TEMPLATE.format(
+        resume=clip(resume, MAX_PROMPT_RESUME_CHARS),
+        jd=clip(jd, MAX_PROMPT_JD_CHARS),
+        scores=json.dumps(scores, ensure_ascii=False),
+        history=clip(past, MAX_ASK_HISTORY_CHARS) or "(none)",
+        message=message,
+        shortlist=shortlist,
     )
