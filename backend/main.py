@@ -7,6 +7,7 @@ Run from the project root:
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -38,12 +39,19 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.warning("MONGODB_URI not set: accounts and placement data are unavailable.")
     except Exception:
         logger.exception("Could not reach MongoDB at startup")
+    # Load nltk, scikit-learn and WordNet in the background. Doing it here in the
+    # foreground made every cold start wait for them (seconds), even for a plain
+    # sign-in. In the background, sign-in and list pages answer at once, and the
+    # text pipeline is usually ready by the time someone uploads a resume.
+    threading.Thread(target=_warm_text_pipeline, name="warm-text", daemon=True).start()
+    yield
+
+
+def _warm_text_pipeline() -> None:
     try:
-        # Load WordNet now, so the first resume upload after a cold start does not wait for it.
         preprocess("warm up")
     except Exception:
         logger.exception("Text pipeline warm-up failed")
-    yield
 
 
 app = FastAPI(

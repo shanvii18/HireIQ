@@ -40,7 +40,10 @@ def test_text_processing_survives_missing_wordnet(monkeypatch: pytest.MonkeyPatc
         def lemmatize(self, word: str) -> str:
             raise LookupError("wordnet missing")
 
-    monkeypatch.setattr(preprocessing, "WordNetLemmatizer", Broken)
+    import nltk.stem
+
+    # preprocessing imports the class lazily from nltk.stem, so patch it there.
+    monkeypatch.setattr(nltk.stem, "WordNetLemmatizer", Broken)
     preprocessing._get_lemmatizer.cache_clear()
     try:
         assert preprocessing.lemmatize_text("python apis") == "python apis"

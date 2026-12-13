@@ -7,7 +7,7 @@ Everything below uses free tiers that need no credit card. Three pieces:
 | Piece | Host | Free tier notes |
 |---|---|---|
 | Database | MongoDB Atlas M0 | 512 MB storage, shared cluster |
-| API (FastAPI) | Vercel Hobby, Python function | cold start after idle time; first request is slow |
+| API (FastAPI) | Vercel Hobby, Python function in `bom1` (Mumbai, set in `vercel.json`) | cold start after idle time; keep it in the same region as the Atlas cluster (decision 66) |
 | Frontend (Next.js) | Vercel Hobby | for personal, non-commercial projects |
 | PDF storage (optional) | Supabase Storage | S3-compatible API; leave off to store resume text only |
 

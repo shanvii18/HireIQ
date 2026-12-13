@@ -16,13 +16,16 @@ import logging
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.runnables import Runnable
+# LangChain takes ~2 s to import, and this module is loaded with the student
+# routes. It is imported inside the functions that run a chat turn, so a cold
+# start that only serves sign-in or a list page never loads it.
+if TYPE_CHECKING:
+    from langchain_core.language_models import BaseChatModel
+    from langchain_core.messages import BaseMessage
+    from langchain_core.prompts import ChatPromptTemplate
+    from langchain_core.runnables import Runnable
 
 from ai_engine.guardrails import (
     MAX_HISTORY_MESSAGE_CHARS,
@@ -90,6 +93,8 @@ class ChatReply:
 
 
 def build_prompt() -> ChatPromptTemplate:
+    from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+
     return ChatPromptTemplate.from_messages(
         [
             ("system", RULES + DATA_BLOCKS),
@@ -134,6 +139,8 @@ def default_model() -> BaseChatModel | Runnable[Any, Any] | None:
 
 
 def to_messages(history: Sequence[Turn]) -> list[BaseMessage]:
+    from langchain_core.messages import AIMessage, HumanMessage
+
     return [HumanMessage(t.content) if t.role == "user" else AIMessage(t.content) for t in history]
 
 
@@ -164,6 +171,8 @@ def respond(
         return ChatReply(BLOCKED_REPLY, "blocked", reasons)
     if model is None:
         return ChatReply(UNAVAILABLE_REPLY, "unavailable")
+
+    from langchain_core.output_parsers import StrOutputParser
 
     canary = new_canary()
     chain = build_prompt() | model | StrOutputParser()

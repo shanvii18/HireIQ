@@ -11,9 +11,14 @@ import re
 import tempfile
 from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from nltk.stem import WordNetLemmatizer
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+# nltk and scikit-learn are imported inside the functions that need them, not
+# here. `import nltk` also loads scipy (seconds on a cold serverless start), and
+# this module is imported by almost every API route. Loading them lazily lets
+# sign-in and list pages answer without paying for the text pipeline.
+if TYPE_CHECKING:
+    from nltk.stem import WordNetLemmatizer
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +45,7 @@ def _get_lemmatizer() -> WordNetLemmatizer | _NoLemmatizer:
     (Vercel) only allow writing there; the Docker image ships the data instead.
     """
     import nltk
+    from nltk.stem import WordNetLemmatizer
 
     try:
         nltk.data.find("corpora/wordnet.zip")
@@ -70,9 +76,18 @@ def clean_text(text: str) -> str:
     return " ".join(w for w in words if w)
 
 
+@lru_cache(maxsize=1)
+def _stop_words() -> frozenset[str]:
+    """scikit-learn's English stopword list, loaded on first use."""
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+
+    return frozenset(ENGLISH_STOP_WORDS)
+
+
 def remove_stopwords(text: str) -> str:
     """Remove common English stopwords (scikit-learn's list)."""
-    return " ".join(w for w in text.split() if w not in ENGLISH_STOP_WORDS)
+    stop = _stop_words()
+    return " ".join(w for w in text.split() if w not in stop)
 
 
 def lemmatize_text(text: str) -> str:
