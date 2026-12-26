@@ -5,6 +5,7 @@
 
 import { clearSession, currentToken, type SessionUser } from "./session";
 import { DIRECT_UPLOAD_BYTES, readPdfText } from "./pdfText";
+import { visitorId } from "./visitor";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -150,6 +151,8 @@ interface RequestOptions {
 export async function request<T>(path: string, { method = "GET", json, form, auth = true }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (json !== undefined) headers["Content-Type"] = "application/json";
+  const vid = visitorId();
+  if (vid) headers["X-Visitor-Id"] = vid;
   if (auth) {
     const token = currentToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -197,6 +200,62 @@ export const login = (email: string, password: string) =>
 
 export const signup = (data: StudentSignup) =>
   request<TokenResponse>("/auth/signup", { method: "POST", json: data, auth: false });
+
+// ---- public: demo, guest checks, visits ----
+
+export type DemoRole = "recruiter" | "coordinator";
+
+export const demoLogin = (role: DemoRole) =>
+  request<TokenResponse>("/auth/demo", { method: "POST", json: { role }, auth: false });
+
+export const demoStatus = () => request<{ enabled: boolean }>("/demo/status", { auth: false });
+
+export const recordVisit = (path: string) =>
+  request<void>("/visits", { method: "POST", json: { path }, auth: false });
+
+/** What a guest check is compared with: a library company + role, or a pasted JD. */
+export type GuestTarget = { company: string | null; role: string } | { jd_text: string };
+
+/** Score a resume without an account. No AI; the resume is not stored. */
+export async function guestCheck(resume: File | string, target: GuestTarget): Promise<AnalyzeResponse> {
+  const form = new FormData();
+  if (typeof resume === "string") {
+    form.append("resume_text", resume);
+  } else if (resume.size > DIRECT_UPLOAD_BYTES) {
+    const parsed = await readPdfText(resume).catch(() => null);
+    if (!parsed?.text) throw new ApiError("We couldn't read that PDF. Please export it again as a PDF and retry.", 400);
+    form.append("resume_text", parsed.text.slice(0, 100_000));
+  } else {
+    form.append("file", resume);
+  }
+  if ("jd_text" in target) form.append("jd_text", target.jd_text);
+  else {
+    if (target.company) form.append("company", target.company);
+    form.append("role", target.role);
+  }
+  return request<AnalyzeResponse>("/guest/check", { method: "POST", form, auth: false });
+}
+
+export const guest = {
+  jobLibrary: () => request<JobLibrary>("/guest/job-library", { auth: false }),
+  sampleResume: () => request<{ file_name: string; text: string }>("/guest/sample-resume", { auth: false }),
+};
+
+export interface UsageStats {
+  unique_visitors: number;
+  visitors_last_7_days: number;
+  guest_visitors: number;
+  guest_checks: number;
+  demo_visitors: number;
+  student_accounts: number;
+  students_with_resume: number;
+  analyses_by_students: number;
+}
+
+export const usageStats = () => request<UsageStats>("/coordinator/stats");
+
+/** llm_used value when the AI sections were skipped on purpose (guest and demo). */
+export const AI_LOCKED = "locked";
 
 // ---- analysis ----
 

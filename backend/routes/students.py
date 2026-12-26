@@ -247,6 +247,11 @@ def interview(data: InterviewRequest, db: DB, user: Student) -> InterviewRespons
 @router.get("/job-library", response_model=JobLibrary)
 def job_library_list(user: Student) -> JobLibrary:
     """Well-known companies and the roles they usually hire freshers for (sample JDs)."""
+    return build_job_library()
+
+
+def build_job_library() -> JobLibrary:
+    """The picker's data; also served without login at GET /guest/job-library."""
     return JobLibrary(
         companies=[
             LibraryCompany(

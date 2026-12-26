@@ -34,6 +34,11 @@ class Settings:
     # Per-user limit on analyses (each one costs LLM quota).
     analyses_per_hour: int = 20
     chat_messages_per_hour: int = 60
+    # Public demo (decision 68): off unless DEMO_ENABLED=true.
+    demo_enabled: bool = False
+    demo_token_minutes: int = 30
+    # Guest checks (no login, no AI) per visitor IP per hour.
+    guest_checks_per_hour: int = 30
 
     @property
     def max_upload_bytes(self) -> int:
@@ -59,4 +64,8 @@ def get_settings() -> Settings:
         jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "480")),
         analyses_per_hour=int(os.getenv("ANALYSES_PER_HOUR", "20")),
         chat_messages_per_hour=int(os.getenv("CHAT_MESSAGES_PER_HOUR", "60")),
+        demo_enabled=os.getenv("DEMO_ENABLED", "false").strip().lower()
+        in {"1", "true", "yes", "on"},
+        demo_token_minutes=int(os.getenv("DEMO_TOKEN_MINUTES", "30")),
+        guest_checks_per_hour=int(os.getenv("GUEST_CHECKS_PER_HOUR", "30")),
     )

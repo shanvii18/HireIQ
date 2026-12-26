@@ -5,18 +5,19 @@ roll number starting with DEMO- (visible to recruiters) and demo companies end
 in "(demo)". Nothing here is real: names, resumes and companies are synthetic.
 
 Usage (from the project root, with MONGODB_URI in .env):
-    python -m scripts.seed_demo            # add demo data (asks for a staff password)
+    python -m scripts.seed_demo            # add demo data
     python -m scripts.seed_demo --reset    # remove every demo document
 
-The password for the two demo staff logins (recruiter and coordinator) is asked
-for interactively, or read from the DEMO_PASSWORD environment variable.
-Demo students get random passwords: they exist to be ranked, not to log in.
+Visitors open the demo staff accounts with the "Try as recruiter / coordinator"
+buttons (POST /auth/demo), which need no password and give a read-only session.
+So every demo account gets a random password by default; set DEMO_PASSWORD only
+if you also want to sign in to them with the normal form (still read-only).
+Demo students exist to be ranked, not to log in.
 """
 
 from __future__ import annotations
 
 import argparse
-import getpass
 import os
 import random
 import secrets
@@ -357,14 +358,12 @@ def main() -> int:
     if args.reset:
         print("Removed:", reset(db))
         return 0
-    password = os.environ.get("DEMO_PASSWORD") or getpass.getpass(
-        "Password for the demo staff logins (min 8): "
-    )
+    password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(24)
     if len(password) < 8:
-        print("Password must be at least 8 characters.", file=sys.stderr)
+        print("DEMO_PASSWORD must be at least 8 characters.", file=sys.stderr)
         return 1
     print("Created:", seed(db, password, args.students))
-    print(f"Log in as recruiter@{EMAIL_DOMAIN} or coordinator@{EMAIL_DOMAIN} with that password.")
+    print("Open the demo with the Try as recruiter / coordinator buttons (DEMO_ENABLED=true).")
     return 0
 
 

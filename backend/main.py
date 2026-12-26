@@ -19,7 +19,16 @@ from pymongo.errors import ConnectionFailure
 from ai_engine.preprocessing import preprocess
 from backend.config import get_settings
 from backend.db import DatabaseNotConfiguredError, ensure_indexes, get_db
-from backend.routes import analysis, auth, placement, recruiter, students, upload, voice
+from backend.routes import (
+    analysis,
+    auth,
+    placement,
+    public,
+    recruiter,
+    students,
+    upload,
+    voice,
+)
 
 settings = get_settings()
 logging.basicConfig(
@@ -85,7 +94,8 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=False,  # No cookies: the login token travels in the Authorization header.
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    # X-Visitor-Id: a random browser id used only to count unique visitors (decision 68).
+    allow_headers=["Authorization", "Content-Type", "X-Visitor-Id"],
 )
 
 app.include_router(auth.router)
@@ -95,6 +105,7 @@ app.include_router(recruiter.router)
 app.include_router(analysis.router)
 app.include_router(upload.router)
 app.include_router(voice.router)
+app.include_router(public.router)
 
 
 @app.exception_handler(DatabaseNotConfiguredError)

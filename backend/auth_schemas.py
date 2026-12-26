@@ -57,6 +57,7 @@ class UserPublic(BaseModel):
     roll_no: str | None = None
     company_id: str | None = None
     created_at: datetime
+    demo: bool = False  # a read-only demo account with sample data
 
 
 class TokenResponse(BaseModel):

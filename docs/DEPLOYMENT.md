@@ -30,6 +30,7 @@ Check each provider's current free-tier terms before relying on them. (Hugging F
    - `MONGODB_DB`: `hireiq`
    - `LLM_PROVIDERS`: `groq,gemini`
    - `ALLOWED_ORIGINS`: the frontend's URLs, comma-separated, no trailing slash
+   - `DEMO_ENABLED`: `true` to show the "Try as Recruiter / Coordinator" demo (needs step 5's `seed_demo`). Leave unset to switch it off. Guest checks (`/try`) work either way.
 3. Deploy (or redeploy after adding variables: they apply to new deployments only).
 4. Check `https://<api-project>.vercel.app/health` returns `{"status":"ok"}`.
 5. Create the first coordinator from your laptop. The script talks to Atlas directly; it needs `MONGODB_URI` in your local `.env`:

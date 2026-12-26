@@ -93,12 +93,15 @@ def delete_company(db: Database[Doc], oid: ObjectId) -> bool:
     return db.companies.delete_one({"_id": oid}).deleted_count == 1
 
 
-def list_companies(db: Database[Doc]) -> list[CompanyOut]:
+def list_companies(db: Database[Doc], scope: dict[str, Any] | None = None) -> list[CompanyOut]:
+    """All companies in `scope` (demo or real, see deps.data_scope)."""
+    scope = scope or {}
     open_counts: dict[Any, int] = {}
-    for o in db.openings.find({"status": "open"}, {"company_id": 1}):
+    for o in db.openings.find({"status": "open", **scope}, {"company_id": 1}):
         open_counts[o["company_id"]] = open_counts.get(o["company_id"], 0) + 1
     return [
-        company_out(c, open_counts.get(c["_id"], 0)) for c in db.companies.find().sort("name_lower")
+        company_out(c, open_counts.get(c["_id"], 0))
+        for c in db.companies.find(scope).sort("name_lower")
     ]
 
 
@@ -148,9 +151,13 @@ def update_opening(db: Database[Doc], oid: ObjectId, data: OpeningPatch) -> Doc 
 
 
 def list_openings(
-    db: Database[Doc], *, company_id: ObjectId | None = None, status: str | None = None
+    db: Database[Doc],
+    *,
+    company_id: ObjectId | None = None,
+    status: str | None = None,
+    scope: dict[str, Any] | None = None,
 ) -> list[Doc]:
-    query: dict[str, Any] = {}
+    query: dict[str, Any] = dict(scope or {})
     if company_id is not None:
         query["company_id"] = company_id
     if status is not None:

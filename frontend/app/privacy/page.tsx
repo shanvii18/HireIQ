@@ -18,6 +18,8 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Your resume's text, the skills found in it and its health score. The original PDF is kept only if the deployment has private file storage switched on; your Student page says which.",
       "A log of each AI analysis you run: its type, score and time. No resume or JD text.",
       "Reports and mock-interview transcripts stay in your browser. The interview history is sent with each message and not saved on the server.",
+      "Guest checks (no account): the resume is read for that one check and not saved. Only a counter goes up.",
+      "Visitor count: your browser gets a random id, kept in its local storage, used only to count unique visitors, guest checks and demo visits. No name, email, IP address or resume is stored with it. Clearing site data resets it.",
     ],
   },
   {

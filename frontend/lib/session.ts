@@ -20,6 +20,8 @@ export interface SessionUser {
   cgpa?: number | null;
   roll_no?: string | null;
   company_id?: string | null;
+  /** A read-only demo account with sample data. */
+  demo?: boolean;
 }
 
 export interface Session {

@@ -39,6 +39,7 @@ def to_public(doc: Doc) -> UserPublic:
         roll_no=doc.get("roll_no"),
         company_id=str(doc["company_id"]) if doc.get("company_id") else None,
         created_at=doc["created_at"],
+        demo=bool(doc.get("demo")),
     )
 
 
@@ -84,7 +85,6 @@ def get_by_id(db: Database[Doc], user_id: str) -> Doc | None:
     return db.users.find_one({"_id": oid}) if oid else None
 
 
-def list_staff(db: Database[Doc]) -> list[Doc]:
-    return list(
-        db.users.find({"role": {"$in": ["recruiter", "coordinator"]}}).sort("created_at", -1)
-    )
+def list_staff(db: Database[Doc], scope: dict[str, Any] | None = None) -> list[Doc]:
+    query = {"role": {"$in": ["recruiter", "coordinator"]}, **(scope or {})}
+    return list(db.users.find(query).sort("created_at", -1))

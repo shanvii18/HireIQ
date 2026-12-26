@@ -8,6 +8,7 @@ import AuthShell from "@/components/mc/AuthShell";
 import { Arrow, Button } from "@/components/mc/Button";
 import { FormError, TextField } from "@/components/mc/Field";
 import PasswordField from "@/components/mc/PasswordField";
+import TryButtons from "@/components/mc/TryButtons";
 import { ApiError, login } from "@/lib/api";
 import { makeSession, ROLE_HOME, safeNext, saveSession } from "@/lib/session";
 
@@ -42,6 +43,7 @@ export default function LoginPage() {
             href="/signup"
           />
         </div>
+        <TryButtons className="mt-6 border-t border-line pt-5" />
         <p className="mt-6 border-t border-line pt-5 text-xs leading-relaxed text-faint">
           Recruiters and placement coordinators: your placement cell gives you a login. Choose{" "}
           <span className="text-dim">I have an account</span>.

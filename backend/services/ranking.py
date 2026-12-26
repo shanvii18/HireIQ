@@ -67,11 +67,16 @@ def rank_opening(db: Database[Doc], opening: Doc) -> Ranking:
     """Score every eligible student with a resume; best ATS first, then CGPA, then name."""
     eligibility = opening.get("eligibility", {})
     batch = eligibility.get("batch_year")
+    # A demo opening ranks only demo students, a real one only real students
+    # (decision 68). The scoring itself is unchanged.
+    scope: dict[str, Any] = {"demo": True} if opening.get("demo") else {"demo": {"$ne": True}}
     batch_students = db.users.count_documents(
-        {"role": "student", **({"batch_year": batch} if batch else {})}
+        {"role": "student", **scope, **({"batch_year": batch} if batch else {})}
     )
 
-    students = list(db.users.find(eligibility_query(eligibility), {"password_hash": 0}))
+    students = list(
+        db.users.find({**eligibility_query(eligibility), **scope}, {"password_hash": 0})
+    )
     by_id = {s["_id"]: s for s in students}
     resumes = list(db.resumes.find({"user_id": {"$in": list(by_id)}}))
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -32,21 +32,53 @@ _UNAUTHORIZED = HTTPException(
 )
 
 
+# The only non-GET requests a demo session may make: they compute, never write,
+# and never call an LLM. Everything else that is not a GET is refused (decision 68).
+DEMO_ALLOWED_WRITES: frozenset[tuple[str, str]] = frozenset(
+    {("POST", "/students/me/compare"), ("POST", "/skills/preview")}
+)
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_DEMO_READ_ONLY = HTTPException(
+    status.HTTP_403_FORBIDDEN,
+    "This is a read-only demo with sample data. Sign up or sign in to make changes.",
+)
+
+
+def is_demo(user: Doc) -> bool:
+    """Demo accounts are the seeded ones marked demo: True, however they signed in."""
+    return bool(user.get("demo"))
+
+
+def data_scope(user: Doc) -> dict[str, Any]:
+    """Mongo filter that keeps demo and real data apart: each side sees only its own."""
+    return {"demo": True} if is_demo(user) else {"demo": {"$ne": True}}
+
+
 def current_user(
+    request: Request,
     db: DB,
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Doc:
-    """Resolve the Bearer token to a user document, or 401."""
+    """Resolve the Bearer token to a user document, or 401. Demo sessions are read-only."""
     if creds is None:
         raise _UNAUTHORIZED
     try:
         payload = decode_access_token(creds.credentials)
     except TokenError as exc:
         raise _UNAUTHORIZED from exc
+    if payload.get("demo") and not get_settings().demo_enabled:
+        raise _UNAUTHORIZED  # demo switched off: its tokens stop working at once
     user = users.get_by_id(db, payload["sub"])
     # A token for a deleted user, or one whose role changed, is no longer valid.
     if user is None or user["role"] != payload["role"]:
         raise _UNAUTHORIZED
+    if payload.get("demo") and not is_demo(user):
+        raise _UNAUTHORIZED  # a demo token can only ever name a demo account
+    if is_demo(user) and request.method not in _READ_METHODS:
+        route = request.scope.get("route")
+        path = getattr(route, "path", request.url.path)
+        if (request.method, path) not in DEMO_ALLOWED_WRITES:
+            raise _DEMO_READ_ONLY
     return user
 
 
@@ -95,6 +127,34 @@ def limit_chat(user: CurrentUser) -> Doc:
     if wait:
         raise _too_many(wait)
     return user
+
+
+demo_login_limiter = RateLimiter(limit=10, window_seconds=60)
+guest_limiter = RateLimiter(limit=get_settings().guest_checks_per_hour, window_seconds=3600)
+visit_limiter = RateLimiter(limit=30, window_seconds=60)
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def limit_demo_login(request: Request) -> None:
+    wait = demo_login_limiter.hit(client_ip(request))
+    if wait:
+        raise _too_many(wait)
+
+
+def limit_guest(request: Request) -> None:
+    """Guest checks need no login, so they are capped per IP."""
+    wait = guest_limiter.hit(client_ip(request))
+    if wait:
+        raise _too_many(wait)
+
+
+def limit_visit(request: Request) -> None:
+    wait = visit_limiter.hit(client_ip(request))
+    if wait:
+        raise _too_many(wait)
 
 
 def limit_login(request: Request) -> None:
