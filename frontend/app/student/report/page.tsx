@@ -7,7 +7,8 @@ import SegmentBar from "@/components/mc/SegmentBar";
 import StatusTag from "@/components/mc/StatusTag";
 import { Arrow, ButtonLink } from "@/components/mc/Button";
 import { CategoryPanel, HealthPanel, KeywordPanel } from "@/components/student/DeepSections";
-import type { AnalyzeResponse } from "@/lib/api";
+import { Lock } from "lucide-react";
+import { AI_LOCKED, type AnalyzeResponse } from "@/lib/api";
 import {
   clampScore,
   filterQuestions,
@@ -69,6 +70,8 @@ function Report({ report }: { report: StoredReport }) {
   const parts = scoreBreakdown(data);
   const coverage = skillCoverage(data);
   const aiDown = data.llm_used === "none";
+  // Guest and demo checks skip the AI on purpose: blur those sections and ask to sign in.
+  const locked = data.llm_used === AI_LOCKED;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
@@ -83,10 +86,15 @@ function Report({ report }: { report: StoredReport }) {
           <ReportTitle title={report.title ?? "Analysis report"} />
         </div>
         <div className="flex flex-wrap gap-3">
-          <ButtonLink href="/student" variant="ghost">
-            New analysis
+          <ButtonLink href={locked ? "/try" : "/student"} variant="ghost">
+            {locked ? "New check" : "New analysis"}
           </ButtonLink>
-          {report.target && (
+          {locked && (
+            <ButtonLink href="/signup">
+              Get the full analysis <Arrow />
+            </ButtonLink>
+          )}
+          {report.target && !locked && (
             <>
               <ButtonLink href="/student/interview" variant="ghost">
                 Mock interview
@@ -204,6 +212,10 @@ function Report({ report }: { report: StoredReport }) {
         </>
       )}
 
+      {locked ? (
+        <LockedAi />
+      ) : (
+        <>
       {/* Row 4: SWOT */}
       <Panel index="07" title="SWOT" aside={`AI · ${data.llm_used}`} className="mt-4" flush>
         <div className="grid gap-px bg-line sm:grid-cols-2">
@@ -224,7 +236,41 @@ function Report({ report }: { report: StoredReport }) {
           </div>
         </Panel>
       </div>
+        </>
+      )}
     </main>
+  );
+}
+
+/** The AI sections, blurred: placeholder shapes only, never real or invented text. */
+function LockedAi() {
+  return (
+    <Panel index="07" title="Deeper analysis" aside="AI · sign in" className="mt-4" flush>
+      <div className="relative">
+        <div aria-hidden className="grid select-none gap-px bg-line blur-[6px] sm:grid-cols-3">
+          {["SWOT analysis", "Interview questions", "Advice for this role"].map((t) => (
+            <div key={t} className="space-y-3 bg-panel p-6">
+              <p className="label">{t}</p>
+              {[92, 78, 85, 64, 88].map((w, i) => (
+                <div key={i} className="h-2.5 bg-line-strong" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-bg/40 p-6 text-center">
+          <Lock aria-hidden className="h-6 w-6 text-accent" />
+          <p className="max-w-md text-sm text-ink">
+            For a deeper analysis (SWOT, interview questions for this role and personal advice), please sign in.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <ButtonLink href="/login">Sign in</ButtonLink>
+            <ButtonLink href="/signup" variant="ghost">
+              Create a free account
+            </ButtonLink>
+          </div>
+        </div>
+      </div>
+    </Panel>
   );
 }
 

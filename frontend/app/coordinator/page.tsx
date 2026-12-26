@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import OpeningForm, { SkillChips } from "@/components/coordinator/OpeningForm";
 import { CompanyForm, RecruiterForm } from "@/components/coordinator/SmallForms";
+import UsagePanel from "@/components/coordinator/UsagePanel";
 import { Button } from "@/components/mc/Button";
 import Panel from "@/components/mc/Panel";
 import RequireRole from "@/components/mc/RequireRole";
@@ -15,10 +16,14 @@ import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
 
 export default function CoordinatorPage() {
-  return <RequireRole roles={["coordinator"]}>{() => <Console />}</RequireRole>;
+  return (
+    <RequireRole roles={["coordinator"]}>
+      {(session) => <Console demo={Boolean(session.user.demo)} />}
+    </RequireRole>
+  );
 }
 
-function Console() {
+function Console({ demo }: { demo: boolean }) {
   const overview = useApi(api.overview, "overview");
   const companies = useApi(api.companies, "companies");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -48,6 +53,7 @@ function Console() {
         <StatTile label="Resumes on file" value={o?.students_with_resume} note={o && o.students ? `${Math.round((o.students_with_resume / o.students) * 100)}% of students` : undefined} />
         <StatTile label="Recruiters" value={o?.recruiters} />
       </StatRow>
+      {!demo && <UsagePanel />}
       {(overview.error || companies.error) && (
         <p role="alert" className="mt-4 text-sm text-bad">{overview.error ?? companies.error}</p>
       )}

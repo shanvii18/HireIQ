@@ -35,16 +35,25 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str, role: Role, now: datetime | None = None) -> str:
-    """Signed token saying "user X with role R", valid for JWT_EXPIRE_MINUTES."""
+def create_access_token(
+    user_id: str, role: Role, now: datetime | None = None, *, demo: bool = False
+) -> str:
+    """Signed token saying "user X with role R".
+
+    Normal tokens last JWT_EXPIRE_MINUTES; demo tokens carry `demo: true` and
+    last only DEMO_TOKEN_MINUTES.
+    """
     settings = get_settings()
     issued = now or datetime.now(UTC)
-    payload = {
+    minutes = settings.demo_token_minutes if demo else settings.jwt_expire_minutes
+    payload: dict[str, Any] = {
         "sub": user_id,
         "role": role,
         "iat": issued,
-        "exp": issued + timedelta(minutes=settings.jwt_expire_minutes),
+        "exp": issued + timedelta(minutes=minutes),
     }
+    if demo:
+        payload["demo"] = True
     return jwt.encode(payload, settings.jwt_secret, algorithm=_ALGORITHM)
 
 

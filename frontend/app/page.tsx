@@ -2,6 +2,7 @@ import Link from "next/link";
 import Panel from "@/components/mc/Panel";
 import { Arrow, ButtonLink } from "@/components/mc/Button";
 import StatusTag from "@/components/mc/StatusTag";
+import TryButtons from "@/components/mc/TryButtons";
 import { SHORTLIST_LINE, SKILL_WEIGHT, TEXT_WEIGHT } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
@@ -155,6 +156,7 @@ export default function Home() {
               How scoring works
             </ButtonLink>
           </div>
+          <TryButtons className="mt-8 border-t border-line pt-6" />
         </div>
 
         <div id="scoring" className="scroll-mt-20">

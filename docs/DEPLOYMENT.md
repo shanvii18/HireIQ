@@ -7,7 +7,7 @@ Everything below uses free tiers that need no credit card. Three pieces:
 | Piece | Host | Free tier notes |
 |---|---|---|
 | Database | MongoDB Atlas M0 | 512 MB storage, shared cluster |
-| API (FastAPI) | Vercel Hobby, Python function | cold start after idle time; first request is slow |
+| API (FastAPI) | Vercel Hobby, Python function in `bom1` (Mumbai, set in `vercel.json`) | cold start after idle time; keep it in the same region as the Atlas cluster (decision 66) |
 | Frontend (Next.js) | Vercel Hobby | for personal, non-commercial projects |
 | PDF storage (optional) | Supabase Storage | S3-compatible API; leave off to store resume text only |
 
@@ -30,6 +30,7 @@ Check each provider's current free-tier terms before relying on them. (Hugging F
    - `MONGODB_DB`: `hireiq`
    - `LLM_PROVIDERS`: `groq,gemini`
    - `ALLOWED_ORIGINS`: the frontend's URLs, comma-separated, no trailing slash
+   - `DEMO_ENABLED`: `true` to show the "Try as Recruiter / Coordinator" demo (needs step 5's `seed_demo`). Leave unset to switch it off. Guest checks (`/try`) work either way.
 3. Deploy (or redeploy after adding variables: they apply to new deployments only).
 4. Check `https://<api-project>.vercel.app/health` returns `{"status":"ok"}`.
 5. Create the first coordinator from your laptop. The script talks to Atlas directly; it needs `MONGODB_URI` in your local `.env`:

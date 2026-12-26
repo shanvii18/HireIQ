@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import pairwise
 
 from ai_engine.preprocessing import preprocess
@@ -129,14 +130,20 @@ JD_FILLER = frozenset(
         "core",
     ]
 )
+
+
 # Words that belong to taxonomy skills, cleaned exactly like JD text
 # ("scikit-learn" -> "scikitlearn"), so skills never repeat in this list.
-_SKILL_WORDS = frozenset(
-    w
-    for name, aliases in SKILL_TAXONOMY.items()
-    for term in [name, *aliases]
-    for w in preprocess(term).split()
-)
+# Built on first use, not at import: preprocess() loads nltk and scikit-learn,
+# which would otherwise slow every cold start of the API.
+@lru_cache(maxsize=1)
+def _skill_words() -> frozenset[str]:
+    return frozenset(
+        w
+        for name, aliases in SKILL_TAXONOMY.items()
+        for term in [name, *aliases]
+        for w in preprocess(term).split()
+    )
 
 
 @dataclass(frozen=True)
@@ -151,11 +158,12 @@ class KeywordAudit:
 
 
 def _terms(tokens: list[str]) -> Counter[str]:
+    skill_words = _skill_words()
     counts: Counter[str] = Counter()
     keep = [t for t in tokens if len(t) > 2 and not t.isdigit() and t not in JD_FILLER]
-    counts.update(t for t in keep if t not in _SKILL_WORDS)
+    counts.update(t for t in keep if t not in skill_words)
     for a, b in pairwise(tokens):
-        if a in keep and b in keep and not (a in _SKILL_WORDS and b in _SKILL_WORDS):
+        if a in keep and b in keep and not (a in skill_words and b in skill_words):
             counts[f"{a} {b}"] += 1
     return counts
 

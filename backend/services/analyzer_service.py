@@ -117,6 +117,39 @@ def deep_report(
     )
 
 
+# Shown in `llm_used` when the AI sections were not run on purpose (guest and demo
+# sessions). The frontend blurs those sections and asks the visitor to sign in.
+AI_LOCKED = "locked"
+
+
+def get_score_only_analysis(
+    resume_text: str, jd_text: str, page_count: int | None = None
+) -> AnalyzeResponse:
+    """Everything that needs no LLM: scores, skills, keyword audit, health check.
+
+    Same scoring code as get_full_analysis; the SWOT, advice and questions are
+    left empty and marked locked.
+    """
+    result = compute_scores(resume_text, jd_text)
+    return AnalyzeResponse(
+        ats_score=result.ats_score,
+        cosine_score=result.cosine_score,
+        skill_match_percent=result.skill_match_percent,
+        matched_skills=result.matched_skills,
+        missing_skills=result.missing_skills,
+        inferred_skills=result.inferred_skills,
+        summary="",
+        strengths=[],
+        weaknesses=[],
+        opportunities=[],
+        threats=[],
+        advice="",
+        questions=[],
+        llm_used=AI_LOCKED,
+        report=deep_report(resume_text, jd_text, list(result.required_skills), page_count),
+    )
+
+
 def get_full_analysis(
     resume_text: str, jd_text: str, page_count: int | None = None
 ) -> AnalyzeResponse:

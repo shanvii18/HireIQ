@@ -13,7 +13,7 @@ from backend.auth_schemas import (
 )
 from backend.config import get_settings
 from backend.db import Doc
-from backend.deps import DB, Coordinator, CurrentUser, Student, limit_login
+from backend.deps import DB, Coordinator, CurrentUser, Student, data_scope, limit_login
 from backend.repositories import users
 from backend.repositories.users import EmailTakenError, to_object_id
 from backend.security import create_access_token, verify_password
@@ -58,14 +58,15 @@ def me(user: CurrentUser) -> UserPublic:
 
 
 @router.post("/staff", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def create_staff(data: StaffCreate, db: DB, _: Coordinator) -> UserPublic:
+def create_staff(data: StaffCreate, db: DB, user: Coordinator) -> UserPublic:
     """Coordinator only: create a recruiter (linked to a company) or another coordinator."""
     if data.role == "student":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Students sign up themselves.")
     company_oid = None
     if data.role == "recruiter":
         company_oid = to_object_id(data.company_id or "")
-        if company_oid is None or db.companies.find_one({"_id": company_oid}) is None:
+        found = company_oid and db.companies.find_one({"_id": company_oid, **data_scope(user)})
+        if not found:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick a valid company.")
     try:
         user = users.create_staff(db, data, company_oid)
@@ -75,8 +76,8 @@ def create_staff(data: StaffCreate, db: DB, _: Coordinator) -> UserPublic:
 
 
 @router.get("/staff", response_model=list[UserPublic])
-def list_staff(db: DB, _: Coordinator) -> list[UserPublic]:
-    return [users.to_public(u) for u in users.list_staff(db)]
+def list_staff(db: DB, user: Coordinator) -> list[UserPublic]:
+    return [users.to_public(u) for u in users.list_staff(db, data_scope(user))]
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)

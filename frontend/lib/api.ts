@@ -5,6 +5,7 @@
 
 import { clearSession, currentToken, type SessionUser } from "./session";
 import { DIRECT_UPLOAD_BYTES, readPdfText } from "./pdfText";
+import { visitorId } from "./visitor";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -150,6 +151,8 @@ interface RequestOptions {
 export async function request<T>(path: string, { method = "GET", json, form, auth = true }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (json !== undefined) headers["Content-Type"] = "application/json";
+  const vid = visitorId();
+  if (vid) headers["X-Visitor-Id"] = vid;
   if (auth) {
     const token = currentToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -197,6 +200,62 @@ export const login = (email: string, password: string) =>
 
 export const signup = (data: StudentSignup) =>
   request<TokenResponse>("/auth/signup", { method: "POST", json: data, auth: false });
+
+// ---- public: demo, guest checks, visits ----
+
+export type DemoRole = "recruiter" | "coordinator";
+
+export const demoLogin = (role: DemoRole) =>
+  request<TokenResponse>("/auth/demo", { method: "POST", json: { role }, auth: false });
+
+export const demoStatus = () => request<{ enabled: boolean }>("/demo/status", { auth: false });
+
+export const recordVisit = (path: string) =>
+  request<void>("/visits", { method: "POST", json: { path }, auth: false });
+
+/** What a guest check is compared with: a library company + role, or a pasted JD. */
+export type GuestTarget = { company: string | null; role: string } | { jd_text: string };
+
+/** Score a resume without an account. No AI; the resume is not stored. */
+export async function guestCheck(resume: File | string, target: GuestTarget): Promise<AnalyzeResponse> {
+  const form = new FormData();
+  if (typeof resume === "string") {
+    form.append("resume_text", resume);
+  } else if (resume.size > DIRECT_UPLOAD_BYTES) {
+    const parsed = await readPdfText(resume).catch(() => null);
+    if (!parsed?.text) throw new ApiError("We couldn't read that PDF. Please export it again as a PDF and retry.", 400);
+    form.append("resume_text", parsed.text.slice(0, 100_000));
+  } else {
+    form.append("file", resume);
+  }
+  if ("jd_text" in target) form.append("jd_text", target.jd_text);
+  else {
+    if (target.company) form.append("company", target.company);
+    form.append("role", target.role);
+  }
+  return request<AnalyzeResponse>("/guest/check", { method: "POST", form, auth: false });
+}
+
+export const guest = {
+  jobLibrary: () => request<JobLibrary>("/guest/job-library", { auth: false }),
+  sampleResume: () => request<{ file_name: string; text: string }>("/guest/sample-resume", { auth: false }),
+};
+
+export interface UsageStats {
+  unique_visitors: number;
+  visitors_last_7_days: number;
+  guest_visitors: number;
+  guest_checks: number;
+  demo_visitors: number;
+  student_accounts: number;
+  students_with_resume: number;
+  analyses_by_students: number;
+}
+
+export const usageStats = () => request<UsageStats>("/coordinator/stats");
+
+/** llm_used value when the AI sections were skipped on purpose (guest and demo). */
+export const AI_LOCKED = "locked";
 
 // ---- analysis ----
 
@@ -265,6 +324,51 @@ export interface InterviewReply {
   reasons: string[];
 }
 
+// ---- Ask HireIQ (chat about resume fit) ----
+
+export interface AskTarget {
+  company: string | null;
+  role: string | null;
+  jd_text: string | null;
+}
+
+export interface AskScores {
+  ats_score: number;
+  skill_match_percent: number;
+  cosine_score: number;
+  matched_skills: string[];
+  missing_skills: string[];
+  inferred_skills: Record<string, string[]>;
+}
+
+export interface AskReply {
+  status: "ok" | "need_target" | "blocked";
+  reply: string;
+  target: AskTarget | null;
+  /** "Google · SDE-1 / Software Engineer (new grad)" */
+  label: string | null;
+  jd_text: string | null;
+  /** True when jd_text is HireIQ's sample, not the company's real posting. */
+  sample_jd: boolean;
+  scores: AskScores | null;
+  shortlist_line: number;
+  suggestions: string[];
+  reasons: string[];
+  llm_used: string;
+}
+
+export interface LibraryCompany {
+  name: string;
+  kind: string;
+  kind_label: string;
+  roles: { key: string; title: string }[];
+}
+
+export interface JobLibrary {
+  companies: LibraryCompany[];
+  note: string;
+}
+
 /** What a report was run against; the optimizer reuses it. */
 export type ReportTarget = { kind: "jd"; jd_text: string } | { kind: "opening"; opening_id: string };
 
@@ -298,6 +402,9 @@ export const student = {
       method: "POST",
       json: { ...(target.kind === "jd" ? { jd_text: target.jd_text } : { opening_id: target.opening_id }), history, message },
     }),
+  ask: (message: string, history: ChatTurn[], target: AskTarget | null) =>
+    request<AskReply>("/students/me/ask", { method: "POST", json: { message, history, target } }),
+  jobLibrary: () => request<JobLibrary>("/students/me/job-library"),
   optimize: (target: ReportTarget) =>
     request<OptimizeResponse>("/students/me/optimize", {
       method: "POST",

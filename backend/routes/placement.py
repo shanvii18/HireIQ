@@ -15,7 +15,7 @@ from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from backend.db import Doc
-from backend.deps import DB, Coordinator, CurrentUser, Staff
+from backend.deps import DB, Coordinator, CurrentUser, Staff, data_scope, is_demo
 from backend.placement_schemas import (
     CompanyIn,
     CompanyOut,
@@ -41,11 +41,20 @@ def _oid(value: str, what: str) -> ObjectId:
 
 
 def _can_see(user: Doc, opening: Doc) -> bool:
+    if bool(opening.get("demo")) != is_demo(user):
+        return False  # demo sessions see only demo data; real users never see it
     if user["role"] == "coordinator":
         return True
     if user["role"] == "recruiter":
         return bool(opening["company_id"] == user.get("company_id"))
     return bool(opening["status"] == "open")
+
+
+def _same_side(db: DB, collection: str, oid: ObjectId, user: Doc, what: str) -> ObjectId:
+    """404 unless the record exists on the user's side (demo vs real)."""
+    if db[collection].find_one({"_id": oid, **data_scope(user)}, {"_id": 1}) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found.")
+    return oid
 
 
 def get_visible_opening(db: DB, user: Doc, opening_id: str) -> Doc:
@@ -60,8 +69,8 @@ def get_visible_opening(db: DB, user: Doc, opening_id: str) -> Doc:
 
 
 @router.get("/companies", response_model=list[CompanyOut])
-def list_companies(db: DB, _: CurrentUser) -> list[CompanyOut]:
-    return repo.list_companies(db)
+def list_companies(db: DB, user: CurrentUser) -> list[CompanyOut]:
+    return repo.list_companies(db, data_scope(user))
 
 
 @router.post("/companies", response_model=CompanyOut, status_code=status.HTTP_201_CREATED)
@@ -73,9 +82,10 @@ def create_company(data: CompanyIn, db: DB, user: Coordinator) -> CompanyOut:
 
 
 @router.patch("/companies/{company_id}", response_model=CompanyOut)
-def update_company(company_id: str, data: CompanyPatch, db: DB, _: Coordinator) -> CompanyOut:
+def update_company(company_id: str, data: CompanyPatch, db: DB, user: Coordinator) -> CompanyOut:
+    oid = _same_side(db, "companies", _oid(company_id, "Company"), user, "Company")
     try:
-        doc = repo.update_company(db, _oid(company_id, "Company"), data)
+        doc = repo.update_company(db, oid, data)
     except repo.CompanyNameTakenError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     if doc is None:
@@ -84,9 +94,10 @@ def update_company(company_id: str, data: CompanyPatch, db: DB, _: Coordinator) 
 
 
 @router.delete("/companies/{company_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_company(company_id: str, db: DB, _: Coordinator) -> Response:
+def delete_company(company_id: str, db: DB, user: Coordinator) -> Response:
+    oid = _same_side(db, "companies", _oid(company_id, "Company"), user, "Company")
     try:
-        deleted = repo.delete_company(db, _oid(company_id, "Company"))
+        deleted = repo.delete_company(db, oid)
     except repo.CompanyInUseError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     if not deleted:
@@ -111,7 +122,9 @@ def list_openings(
             return []
     if user["role"] == "student":
         status_filter = "open"
-    docs = repo.list_openings(db, company_id=company_oid, status=status_filter)
+    docs = repo.list_openings(
+        db, company_id=company_oid, status=status_filter, scope=data_scope(user)
+    )
     return [repo.opening_out(d) for d in docs]
 
 
@@ -122,23 +135,25 @@ def get_opening(opening_id: str, db: DB, user: CurrentUser) -> OpeningOut:
 
 @router.post("/openings", response_model=OpeningOut, status_code=status.HTTP_201_CREATED)
 def create_opening(data: OpeningIn, db: DB, user: Coordinator) -> OpeningOut:
-    company = db.companies.find_one({"_id": _oid(data.company_id, "Company")})
+    company = db.companies.find_one({"_id": _oid(data.company_id, "Company"), **data_scope(user)})
     if company is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick a valid company.")
     return repo.opening_out(repo.create_opening(db, data, company, user["_id"]))
 
 
 @router.patch("/openings/{opening_id}", response_model=OpeningOut)
-def update_opening(opening_id: str, data: OpeningPatch, db: DB, _: Coordinator) -> OpeningOut:
-    doc = repo.update_opening(db, _oid(opening_id, "Opening"), data)
+def update_opening(opening_id: str, data: OpeningPatch, db: DB, user: Coordinator) -> OpeningOut:
+    oid = _same_side(db, "openings", _oid(opening_id, "Opening"), user, "Opening")
+    doc = repo.update_opening(db, oid, data)
     if doc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Opening not found.")
     return repo.opening_out(doc)
 
 
 @router.delete("/openings/{opening_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_opening(opening_id: str, db: DB, _: Coordinator) -> Response:
-    if db.openings.delete_one({"_id": _oid(opening_id, "Opening")}).deleted_count == 0:
+def delete_opening(opening_id: str, db: DB, user: Coordinator) -> Response:
+    oid = _oid(opening_id, "Opening")
+    if db.openings.delete_one({"_id": oid, **data_scope(user)}).deleted_count == 0:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Opening not found.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -153,15 +168,18 @@ def preview_skills(data: SkillPreviewIn, _: Staff) -> list[RequiredSkill]:
 
 
 @router.get("/coordinator/overview", response_model=Overview)
-def overview(db: DB, _: Coordinator) -> Overview:
-    students = list(db.users.find({"role": "student"}, {"batch_year": 1}))
+def overview(db: DB, user: Coordinator) -> Overview:
+    scope = data_scope(user)
+    students = list(db.users.find({"role": "student", **scope}, {"batch_year": 1}))
     by_batch = Counter(str(s.get("batch_year", "unknown")) for s in students)
     return Overview(
-        companies=db.companies.count_documents({}),
-        open_openings=db.openings.count_documents({"status": "open"}),
-        closed_openings=db.openings.count_documents({"status": "closed"}),
+        companies=db.companies.count_documents(scope),
+        open_openings=db.openings.count_documents({"status": "open", **scope}),
+        closed_openings=db.openings.count_documents({"status": "closed", **scope}),
         students=len(students),
-        students_with_resume=db.resumes.count_documents({}),
-        recruiters=db.users.count_documents({"role": "recruiter"}),
+        students_with_resume=db.resumes.count_documents(
+            {"user_id": {"$in": [s["_id"] for s in students]}}
+        ),
+        recruiters=db.users.count_documents({"role": "recruiter", **scope}),
         students_by_batch=dict(sorted(by_batch.items())),
     )
